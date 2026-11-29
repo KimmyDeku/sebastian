@@ -51,9 +51,10 @@ function Console({ onSignOut }: { onSignOut: () => void }) {
       <header className="flex items-center gap-3 mb-6"><SebastianMark size={36} /><h1 className="font-serif text-3xl mr-auto">Sebastian admin</h1><button onClick={out} className="h-10 px-4 rounded-full border border-line text-[13.5px] inline-flex items-center gap-1.5"><LogOut className="w-4 h-4" />Sign out</button></header>
       <p className="text-[12.5px] text-muted mb-5">Your own Sebastian account is never limited in the app. Everything here is recorded in the admin log.</p>
       <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {[[Users, "Users", d.users], [Crown, "Premium members", d.premium], [Wallet, "Revenue", `${money(d.revenue.thisMonth)} this month`, `${money(d.revenue.total)} in total · ${d.revenue.payments} payments`], [MessageSquareHeart, "Average rating", d.feedback.average ? `${d.feedback.average} / 5` : "No ratings yet", `${d.feedback.count} responses`]].map(([I, l, v, sub]: any) => (
+        {[[Users, "Users", d.users, d.activity ? `${d.activity.today} active today` : undefined], [Crown, "Premium members", d.premium], [Wallet, "Revenue", `${money(d.revenue.thisMonth)} this month`, `${money(d.revenue.total)} in total · ${d.revenue.payments} payments`], [MessageSquareHeart, "Average rating", d.feedback.average ? `${d.feedback.average} / 5` : "No ratings yet", `${d.feedback.count} responses`]].map(([I, l, v, sub]: any) => (
           <div key={l} className={box}><p className="text-[12px] text-muted inline-flex items-center gap-1.5"><I className="w-4 h-4 text-gold" />{l}</p><p className="font-serif text-2xl mt-1">{v}</p>{sub && <p className="text-[11.5px] text-muted">{sub}</p>}</div>))}
       </section>
+      {d.activity ? <Activity a={d.activity} /> : <p className="text-[12.5px] text-muted mt-5">Daily activity isn't available yet: run the migration 20261202000000_daily_activity.sql in Supabase.</p>}
       <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 mt-5 items-start">
         <section className={box} aria-label="Feedback">
           <h2 className="font-serif text-xl">Feedback</h2>
@@ -119,6 +120,43 @@ function Config({ d, onSaved }: { d: any; onSaved: () => void }) {
           <td className="py-1 pr-2"><input className={cx(input, "w-full h-9")} type="number" min={0} value={l.free_quota} onChange={(e) => setLims(lims.map((x: any, j: number) => (j === i ? { ...x, free_quota: e.target.value } : x)))} /></td>
           <td className="py-1"><input className={cx(input, "w-full h-9")} type="number" min={0} value={l.premium_quota} onChange={(e) => setLims(lims.map((x: any, j: number) => (j === i ? { ...x, premium_quota: e.target.value } : x)))} /></td></tr>)}</tbody></table>
       <div className="flex items-center gap-3 mt-4"><button onClick={save} className={btn} disabled={busy}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}Save</button>{msg && <span className="text-[12.5px]">{msg}</span>}</div>
+    </section>
+  );
+}
+
+const flag = (cc: string) => (/^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...cc.split("").map((c) => 0x1f1a5 + c.charCodeAt(0))) : "🌐");
+const countryName = (cc: string) => { try { return cc === "??" ? "Unknown (local or private network)" : new Intl.DisplayNames(["en"], { type: "region" }).of(cc) || cc; } catch { return cc; } };
+
+/** Daily active users (signed-in people who used Sebastian that day) and their countries. */
+function Activity({ a }: { a: { daily: { day: string; users: number }[]; today: number; last7: number; last30: number; countries: { country: string; users: number }[] } }) {
+  const max = Math.max(1, ...a.daily.map((x) => x.users));
+  const total = a.countries.reduce((n, c) => n + c.users, 0) || 1;
+  const W = 600, H = 140, bw = W / a.daily.length;
+  return (
+    <section className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 mt-5 items-start" aria-label="Daily active users">
+      <div className={box}>
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <h2 className="font-serif text-xl mr-auto">Daily active users</h2>
+          <span className="text-[12.5px] text-muted">Today <b className="text-ink">{a.today}</b></span>
+          <span className="text-[12.5px] text-muted">Last 7 days <b className="text-ink">{a.last7}</b></span>
+          <span className="text-[12.5px] text-muted">Last 30 days <b className="text-ink">{a.last30}</b></span>
+        </div>
+        <svg viewBox={`0 0 ${W} ${H + 18}`} className="w-full mt-4" role="img" aria-label={`Daily active users over the last ${a.daily.length} days`}>
+          {a.daily.map((x, i) => { const h = (x.users / max) * H; return (
+            <g key={x.day}><rect x={i * bw + 2} y={H - h} width={bw - 4} height={Math.max(h, x.users ? 2 : 0)} rx={3} className="fill-gold"><title>{`${new Date(x.day).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}: ${x.users} user${x.users === 1 ? "" : "s"}`}</title></rect>
+              {i % 5 === 0 && <text x={i === 0 ? 0 : i * bw + bw / 2} y={H + 14} textAnchor={i === 0 ? "start" : "middle"} className="fill-current text-muted" fontSize="10">{new Date(x.day).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</text>}</g>); })}
+        </svg>
+        <p className="text-[11.5px] text-muted mt-2">Signed-in people who used Sebastian each day (UTC), counted once per day. Vercel Analytics counts all visitors, including people who never sign in, so its numbers are usually higher. <a href="https://vercel.com/dashboard" target="_blank" rel="noopener noreferrer" className="underline">Open Vercel Analytics</a></p>
+      </div>
+      <div className={box}>
+        <h2 className="font-serif text-xl">Countries <span className="text-[12px] text-muted font-sans">last 30 days</span></h2>
+        {!a.countries.length ? <p className="text-[13px] text-muted mt-2">No activity recorded yet.</p> : (
+          <ul className="mt-3 space-y-2">{a.countries.map((c) => (
+            <li key={c.country} className="text-[13px]">
+              <div className="flex justify-between gap-3"><span>{flag(c.country)} {countryName(c.country)}</span><span className="text-muted">{c.users} · {Math.round((c.users / total) * 100)}%</span></div>
+              <div className="h-1.5 rounded-full bg-cream mt-1 overflow-hidden"><div className="h-full rounded-full bg-ink" style={{ width: `${(c.users / total) * 100}%` }} /></div>
+            </li>))}</ul>)}
+      </div>
     </section>
   );
 }

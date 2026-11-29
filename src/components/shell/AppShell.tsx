@@ -26,6 +26,7 @@ import { TrialGate } from "../TrialGate";
 import { WhatsNew } from "../WhatsNew";
 import { Paywall } from "../Paywall";
 import { FeedbackPrompt } from "../FeedbackPrompt";
+import { ActivityPing } from "../ActivityPing";
 import { ClashDialog } from "../schedule/ClashDialog";
 import { BriefingPrompt } from "../briefing/BriefingPrompt";
 import { briefingJob } from "@/lib/briefing";
@@ -151,6 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <WhatsNew />
       <Paywall />
       <FeedbackPrompt />
+      <ActivityPing />
       <ClashDialog />
       <BriefingPrompt />
       <AgentEngine />
