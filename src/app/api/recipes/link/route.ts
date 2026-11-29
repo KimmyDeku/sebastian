@@ -1,3 +1,4 @@
+import { gated } from "@/lib/server/paywall";
 import * as cheerio from "cheerio";
 import { fetchJSON, fetchText } from "@/lib/server/http";
 import { claudeJSON, errorResponse, SEBASTIAN_CORE } from "@/lib/server/ai";
@@ -5,7 +6,7 @@ import { parseRecipePage, RECIPE_WHITELIST } from "@/lib/server/recipes";
 
 export const runtime = "nodejs";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   try {
     const { url, servings = 2, diet = "", notes = "" } = await req.json();
     let u: URL;
@@ -41,3 +42,6 @@ Return {"title","summary","baseServings":${servings},"totalTime","ingredients":[
     return Response.json({ ok: true, recipe: { ...r, id: "l_" + Date.now().toString(36), source: `${meta.platform}, interpreted by Sebastian`, url, image: meta.image || undefined, generated: true } });
   } catch (e) { return errorResponse(e); }
 }
+
+// Paywall: uses one free allowance (CLAUDE.md 22). Admins and premium users go straight through.
+export const POST = gated("recipes", handlePOST);

@@ -1,3 +1,4 @@
+import { gated } from "@/lib/server/paywall";
 import { aiConfigured, claudeJSON, SEBASTIAN_CORE } from "@/lib/server/ai";
 import { attractionLinks, carLinks, flightLinks, stayLinks, taxiLinks } from "@/lib/server/links";
 import { searchPlaces } from "@/lib/server/places";
@@ -25,7 +26,7 @@ function prompts(type: string, b: any) {
   return "";
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const b = await req.json();
   const type: string = b.type;
   try {
@@ -88,3 +89,6 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, error: "Sebastian couldn't prepare results: " + String(e?.message || e) }, { status: 502 });
   }
 }
+
+// Paywall: uses one free allowance (CLAUDE.md 22). Admins and premium users go straight through.
+export const POST = gated("booking", handlePOST);

@@ -1,5 +1,7 @@
 import { PLAN_PRICES, PLAN_NAMES, type PayMethod } from "@/lib/billing";
 import { paynow, paynowReady, paypalCreate, paypalReady, signTicket } from "@/lib/server/billing";
+import { userFromRequest } from "@/lib/server/notify";
+import { db } from "@/lib/server/push";
 
 export const runtime = "nodejs";
 
@@ -13,7 +15,12 @@ export async function POST(req: Request) {
     const b = await req.json();
     const plan = String(b.plan);
     const method = b.method as PayMethod;
-    const amount = PLAN_PRICES[plan];
+    // Who is paying (from their verified sign-in), so the server can unlock Premium for the right account.
+    const user = await userFromRequest(req);
+    if (!user && process.env.SUPABASE_SERVICE_ROLE_KEY) return Response.json({ ok: false, code: "signin", error: "Please sign in before paying, so Premium unlocks on your account." }, { status: 401 });
+    // The price comes from the server's plan table (never from the browser).
+    let amount = PLAN_PRICES[plan];
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) { const { data: p } = await db().from("billing_plans").select("price, currency, active").eq("id", plan).maybeSingle(); if (p?.active) amount = Number(p.price); }
     const origin = new URL(req.url).origin;
     if (!amount) return Response.json({ ok: false, error: "Unknown plan." }, { status: 400 });
     const d = b.billing || {};
@@ -21,7 +28,7 @@ export async function POST(req: Request) {
     if (!process.env.BILLING_SECRET) return Response.json({ ok: false, code: "not_configured", error: "Payments aren't set up on the server yet (BILLING_SECRET is missing)." }, { status: 503 });
 
     const ref = `SEB-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-    const base = { ref, plan, amount, method, billing: { name: d.name, email: d.email, phone: d.phone, country: d.country, address: d.address, city: d.city }, iat: Date.now() };
+    const base = { ref, plan, amount, method, uid: user?.id || null, billing: { name: d.name, email: d.email, phone: d.phone, country: d.country, address: d.address, city: d.city }, iat: Date.now() };
 
     if (method === "ecocash" || method === "card") {
       if (!paynowReady()) return Response.json({ ok: false, code: "not_configured", error: "EcoCash and card payments aren't set up yet (Paynow keys are missing)." }, { status: 503 });

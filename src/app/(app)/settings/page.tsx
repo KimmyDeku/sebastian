@@ -11,6 +11,7 @@ import { METHOD_NAMES, PLAN_NAMES, type Receipt } from "@/lib/billing";
 import { AtSign, Sunrise } from "lucide-react";
 import { BriefingControls } from "@/components/briefing/BriefingControls";
 import { EmailNotifySettings } from "@/components/EmailNotifySettings";
+import { PlanCard } from "@/components/Paywall";
 import { useBriefingSettings } from "@/lib/briefing";
 import { useEmail, patchEmail, forgetGmail, googleClientId as gmailClientId } from "@/lib/gmail";
 import { grantGmail } from "@/components/email/Permission";
@@ -267,6 +268,7 @@ export default function Settings() {
         </Section>
 
         <Section id="package" icon={Gem} title="Package" summary={`${plan[0].toUpperCase() + plan.slice(1)} plan`} open={!!open.package} onToggle={() => toggle("package")}>
+          <PlanCard />
           {d.billing && (
             <div className={cx("mt-4 rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3", d.billing.status === "active" ? "border-gold/60 bg-gold-soft/30" : "border-line bg-canvas")}>
               <div>
@@ -481,6 +483,7 @@ export default function Settings() {
             <MessageSquareText className="w-5 h-5 text-gold shrink-0" aria-hidden />
             <p className="flex-1 min-w-[200px] text-[13.5px]"><span className="font-medium">Complaints, suggestions and feedback.</span> <span className="text-muted">Found a problem or have an idea? Tell us. Every message reaches the Sebastian team.</span></p>
             <Button onClick={() => setContact(true)}>Contact us</Button>
+            <Button variant="outline" onClick={() => window.dispatchEvent(new Event("sebastian-open-feedback"))}>Share feedback</Button>
           </div>
           <div className="mt-3"><Button variant="ghost" size="sm" onClick={openTour}><CompassIcon className="w-4 h-4" />Take the welcome tour again</Button></div>
           <p className="text-sm text-muted mt-4">We&apos;re here to help. {SUPPORT.hours}.</p>

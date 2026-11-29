@@ -1,6 +1,7 @@
 // Shared billing definitions (used by the browser and the server).
-export const PLAN_PRICES: Record<string, number> = { gold: 50, diamond: 100 };
-export const PLAN_NAMES: Record<string, string> = { silver: "Silver", gold: "Gold", diamond: "Diamond" };
+// Display fallbacks only: the server charges the price in the billing_plans table.
+export const PLAN_PRICES: Record<string, number> = { premium: 20, gold: 50, diamond: 100 };
+export const PLAN_NAMES: Record<string, string> = { premium: "Premium", silver: "Silver", gold: "Gold", diamond: "Diamond" };
 export type PayMethod = "card" | "ecocash" | "paypal";
 export const METHOD_NAMES: Record<PayMethod, string> = { card: "Mastercard / Visa card", ecocash: "EcoCash", paypal: "PayPal" };
 

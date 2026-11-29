@@ -28,6 +28,10 @@ export function installAuthFetch() {
     const res = await original(input, { ...init, headers });
     const t = res.headers.get("x-sebastian-trial");
     if (t) { const next = t === "exempt" ? { exempt: true, ends: null } : { exempt: false, ends: t }; if (next.exempt !== state.exempt || next.ends !== state.ends) { Object.assign(state, next); emit(); } }
+    // Paywall (CLAUDE.md 22): the server refused because the free allowance is used up. Show the paywall.
+    if (res.status === 402) {
+      try { const j = await res.clone().json(); if (j?.code === "paywall") window.dispatchEvent(new CustomEvent("sebastian-paywall", { detail: j })); } catch {}
+    }
     if (res.status === 403 || res.status === 401) {
       try { const j = await res.clone().json(); if (j?.code === "trial_ended" && !state.ended) { state.ended = true; emit(); } } catch {}
     }

@@ -1,3 +1,4 @@
+import { gated } from "@/lib/server/paywall";
 export const runtime = "nodejs";
 
 // Instagram: real posts for a destination's hashtag (needs an Instagram business account and Meta approval).
@@ -36,10 +37,13 @@ async function tiktok(link: string) {
   return { ok: true, id: String(id), title: r?.title || "TikTok video", author: r?.author_name || "", thumb: r?.thumbnail_url || "", url: u.toString() };
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const q = new URL(req.url).searchParams;
   const platform = q.get("platform");
   if (platform === "instagram") return Response.json(await instagram(q.get("dest") || ""));
   if (platform === "tiktok") return Response.json(await tiktok(q.get("url") || ""));
   return Response.json({ ok: false, error: "Unknown platform." }, { status: 400 });
 }
+
+// Paywall: only checks the user isn't locked out (CLAUDE.md 22). Admins and premium users go straight through.
+export const GET = gated("travel", handleGET, { checkOnly: true });

@@ -1,3 +1,4 @@
+import { gated } from "@/lib/server/paywall";
 import { claudeJSON, errorResponse, SEBASTIAN_CORE } from "@/lib/server/ai";
 import { flightLinks, stayLinks } from "@/lib/server/links";
 import { findEtiquette } from "@/lib/server/etiquette";
@@ -9,7 +10,7 @@ const ADVISOR = `${SEBASTIAN_CORE}
 Role: a travel advisor and guide with over 40 years' experience. Be destination-focused, practical and budget-aware. Name real places.`;
 
 // Builds the itinerary. Weather is deliberately left out because forecasts change; the app shows it live instead.
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   try {
     const t = await req.json();
     const days = Math.max(1, Math.min(14, Number(t.days) || 3));
@@ -31,3 +32,6 @@ Return {"summary":"2 sentences","days":[{"day":1,"date":"YYYY-MM-DD","title","mo
     });
   } catch (e) { return errorResponse(e); }
 }
+
+// Paywall: uses one free allowance (CLAUDE.md 22). Admins and premium users go straight through.
+export const POST = gated("travel", handlePOST);

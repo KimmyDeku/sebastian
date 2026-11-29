@@ -9,6 +9,7 @@ import { Markdown } from "@/components/Markdown";
 import { actions, useAccount, useData } from "@/lib/store";
 import { formOfAddress, greeting } from "@/lib/address";
 import { wantsDownload, downloadFor, isDownloadNote } from "@/lib/download";
+import { comeBackAt } from "@/components/Paywall";
 import { uid } from "@/lib/util";
 import { api } from "@/lib/api";
 import { localIntent, routeHref } from "@/lib/intent";
@@ -26,6 +27,7 @@ function ChatInner() {
   const d = useData();
   const [chatId, setChatId] = useState<string | null>(sp.get("id"));
   const [busy, setBusy] = useState(false);
+  const [full, setFull] = useState<string | null>(null); // a conversation that reached its length limit
   const [mark, setMark] = useState<MarkState>("idle");
   const endRef = useRef<HTMLDivElement>(null);
   const { speak, cancel, speaking } = useSpeaker();
@@ -48,12 +50,20 @@ function ChatInner() {
       cookbook: d.cookbook.length, plans: d.plans.filter((p) => !p.archived).map((p) => ({ name: p.name, target: p.target, saved: p.deposits.reduce((s, x) => s + x.amount, 0) })),
     };
     const payload = history.map((m, i) => ({ role: m.role, content: m.content, ...(i === history.length - 1 && att ? { attachment: att } : {}) }));
-    const r = await api<{ reply: string; route?: string; params?: any; actionLabel?: string }>("/api/chat", { messages: payload, context });
+    const r = await api<{ reply: string; route?: string; params?: any; actionLabel?: string }>("/api/chat", { messages: payload, context, conversation_id: cid });
     let msg: Msg;
     if (r.ok) {
       const actionsList = r.route ? [{ label: r.actionLabel || "Open " + r.route, href: routeHref(r.route, r.params) }] : undefined;
       msg = { id: uid("m_"), role: "assistant", content: r.reply || "…", at: new Date().toISOString(), actions: actionsList };
       if (d.prefs.voiceReplies) speak(r.reply, d.prefs.voiceName);
+    } else if ((r as any).code === "chat_conversation_limit" || (r as any).code === "paywall") {
+      const conv = (r as any).code === "chat_conversation_limit";
+      if (conv) setFull(cid);
+      msg = { id: uid("m_"), role: "assistant", at: new Date().toISOString(), content: conv
+        ? "This conversation has reached its length limit. Please start a new chat to continue; I'll still remember what matters about you."
+        : (r as any).resets_at
+          ? `Thank you for chatting with me today. You've used today's ${(r as any).usage?.limit || 25} free messages. Please come back after ${comeBackAt((r as any).resets_at)}, or switch to Premium to keep talking now.`
+          : (r as any).error || "You've used your free messages for today. Unlock Sebastian Premium to keep chatting." } as Msg;
     } else {
       const last = history[history.length - 1]?.content || "";
       const guess = localIntent(last);
@@ -149,7 +159,12 @@ function ChatInner() {
         <div ref={endRef} />
       </div>
       <div className="sticky bottom-16 lg:bottom-4 pb-4 pt-2 bg-gradient-to-t from-canvas via-canvas to-transparent">
-        <Composer onSend={send} busy={busy} autoFocus />
+        {full && full === chatId ? (
+          <div className="rounded-2xl border border-line bg-paper p-4 flex flex-wrap items-center gap-3" role="status">
+            <p className="text-[13.5px] flex-1 min-w-[200px]">This conversation is full. Start a new chat to keep going.</p>
+            <button onClick={() => { setFull(null); setChatId(null as any); router.push("/chat"); }} className="h-10 px-5 rounded-pill bg-ink text-white text-[14px]">Start a new chat</button>
+          </div>
+        ) : <Composer onSend={send} busy={busy} autoFocus />}
       </div>
     </div>
   );

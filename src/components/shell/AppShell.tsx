@@ -24,6 +24,8 @@ import { CompanionBridge } from "../CompanionBridge";
 import { Onboarding } from "../Onboarding";
 import { TrialGate } from "../TrialGate";
 import { WhatsNew } from "../WhatsNew";
+import { Paywall } from "../Paywall";
+import { FeedbackPrompt } from "../FeedbackPrompt";
 import { ClashDialog } from "../schedule/ClashDialog";
 import { BriefingPrompt } from "../briefing/BriefingPrompt";
 import { briefingJob } from "@/lib/briefing";
@@ -147,6 +149,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Onboarding />
       <TrialGate />
       <WhatsNew />
+      <Paywall />
+      <FeedbackPrompt />
       <ClashDialog />
       <BriefingPrompt />
       <AgentEngine />

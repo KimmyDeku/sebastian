@@ -1,7 +1,8 @@
+import { gated } from "@/lib/server/paywall";
 import { aiConfigured, claudeJSON, SEBASTIAN_CORE } from "@/lib/server/ai";
 export const runtime = "nodejs";
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const { text, today, address } = await req.json();
   if (!aiConfigured()) {
     // Minimal offline parser so the flow still works.
@@ -15,3 +16,6 @@ export async function POST(req: Request) {
 Return {"destination":"","start":"YYYY-MM-DD or empty","end":"YYYY-MM-DD or empty","days":0,"month":"","budget":0,"travellers":0,"activities":[],"missing":["dates"|"destination"|"budget"|"travellers"],"reply":"Sebastian acknowledging what he understood and asking ONE focused question about the most important missing item"}`);
   return Response.json({ ok: true, ...r });
 }
+
+// Paywall: only checks the user isn't locked out (CLAUDE.md 22). Admins and premium users go straight through.
+export const POST = gated("travel", handlePOST, { checkOnly: true });

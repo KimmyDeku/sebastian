@@ -1,3 +1,4 @@
+import { useFeature } from "@/lib/server/paywall";
 import { SEBASTIAN_CORE, claude, errorResponse, extractJSON } from "@/lib/server/ai";
 import { codeComplete, codeReady } from "@/lib/server/code";
 
@@ -44,9 +45,9 @@ function isCoding(messages: any[]) {
   return recent.some((c: string) => c.includes("```")) && last.length < 400;
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request, body: any) {
   try {
-    const { messages, context, memory } = await req.json();
+    const { messages, context, memory } = body;
     const trimmed: any[] = (messages || []).slice(-16).map((m: any) => ({ role: m.role, content: String(m.content).slice(0, 8000) }));
     const att = (messages || []).at(-1)?.attachment;
     if (att && trimmed.length) {
@@ -78,4 +79,21 @@ ${ROUTER}`;
     try { parsed = extractJSON(out); } catch { parsed = { reply: out, route: null, params: {} }; }
     return Response.json({ ok: true, ...parsed });
   } catch (e) { return errorResponse(e); }
+}
+
+/**
+ * Paywall for chat (CLAUDE.md 22): a daily message limit, and a limit per conversation that asks the
+ * user to start a new chat. A message refused at the conversation limit doesn't count towards the day.
+ */
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
+  const day = await useFeature(req, "chat");
+  if (day.response) return day.response;
+  const conv = body.conversation_id ? await useFeature(req, "chat_conversation", { conversationId: String(body.conversation_id) }) : null;
+  if (conv?.response) { await day.release(); return conv.response; }
+  try {
+    const res = await handlePOST(req, body);
+    if (res.status >= 500) { await day.release(); await conv?.release(); }
+    return res;
+  } catch (e) { await day.release(); await conv?.release(); throw e; }
 }

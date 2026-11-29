@@ -1,6 +1,6 @@
+import { gated } from "@/lib/server/paywall";
 import { findRecipes } from "@/lib/server/recipes";
 import { aiConfigured, claudeJSON, SEBASTIAN_CORE } from "@/lib/server/ai";
-import { normalizeRecipe, toText } from "@/lib/util";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -8,7 +8,7 @@ export const maxDuration = 60;
 const CHEF = `${SEBASTIAN_CORE}
 Role: a chef with over 20 years' experience and a dietician with over 10 years' experience.`;
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const input = await req.json();
   const { occasion = "No occasion", category = "Dinner", diet = "", notes = "", servings = 2 } = input;
   try {
@@ -26,8 +26,8 @@ Here are recipes retrieved from whitelisted sites: ${JSON.stringify(recipes.map(
 1) For each, write a one-sentence chef/dietician note tailored to the user's needs (flag any ingredient that conflicts with restrictions).
 2) Then create exactly ${missing} additional original recipes matching the request (they will be clearly labelled as Sebastian's own, not from a source). Each: {"title","summary","baseServings":${servings},"totalTime","ingredients":[...],"steps":[...],"tags":[...]}.
 Return {"notes":[{"id","note"}],"extra":[...]}`, 6000);
-        (res.notes || []).forEach((n) => (chefNotes[n.id] = toText(n.note)));
-        const extra = (res.extra || []).slice(0, missing).map((r: any, i: number) => ({ ...normalizeRecipe(r), id: "g_" + Date.now().toString(36) + i, source: "Sebastian's kitchen", generated: true }));
+        (res.notes || []).forEach((n) => (chefNotes[n.id] = n.note));
+        const extra = (res.extra || []).slice(0, missing).map((r: any, i: number) => ({ ...r, id: "g_" + Date.now().toString(36) + i, source: "Sebastian's kitchen", generated: true }));
         generatedCount = extra.length;
         recipes = [...recipes, ...extra];
       } catch { /* notes are a bonus; scraped results still stand */ }
@@ -41,3 +41,6 @@ Return {"notes":[{"id","note"}],"extra":[...]}`, 6000);
     return Response.json({ ok: false, code: "error", error: "The recipe sources could not be reached. " + String(e?.message || e) }, { status: 502 });
   }
 }
+
+// Paywall: uses one free allowance (CLAUDE.md 22). Admins and premium users go straight through.
+export const POST = gated("recipes", handlePOST);

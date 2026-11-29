@@ -1,3 +1,4 @@
+import { gated } from "@/lib/server/paywall";
 import { PDFDocument, StandardFonts, rgb, degrees, type PDFFont, type PDFPage } from "pdf-lib";
 
 export const runtime = "nodejs";
@@ -7,7 +8,7 @@ export const maxDuration = 30;
 const safe = (s: any) => String(s ?? "").replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022]/g, "").replace(/\s+/g, " ").trim();
 const nice = (iso: string, o: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long" }) => { try { return new Date(iso.length === 10 ? iso + "T00:00" : iso).toLocaleDateString("en-GB", o); } catch { return iso; } };
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const { trip, who } = await req.json();
   const it = trip?.itinerary;
   if (!it?.days?.length) return Response.json({ ok: false, error: "No itinerary to download." }, { status: 400 });
@@ -124,3 +125,6 @@ export async function POST(req: Request) {
   const name = safe(trip.destination).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "trip";
   return new Response(Buffer.from(bytes), { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="Sebastian-itinerary-${name}.pdf"` } });
 }
+
+// Paywall: only checks the user isn't locked out (CLAUDE.md 22). Admins and premium users go straight through.
+export const POST = gated("travel", handlePOST, { checkOnly: true });

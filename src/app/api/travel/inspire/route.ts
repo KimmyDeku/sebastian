@@ -1,3 +1,4 @@
+import { gated } from "@/lib/server/paywall";
 import { fetchJSON } from "@/lib/server/http";
 import { youtubeShorts, socialLinks } from "@/lib/server/media";
 import { searchPlaces } from "@/lib/server/places";
@@ -6,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 /** Inspiration for a destination: an overview and photo, travel reels, and top sights. */
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const dest = (new URL(req.url).searchParams.get("dest") || "").trim();
   if (!dest) return Response.json({ ok: false, error: "No destination." }, { status: 400 });
   const main = dest.split(",")[0].trim();
@@ -28,3 +29,6 @@ export async function GET(req: Request) {
     links: { ...socialLinks(`${main} travel`), blogs: `https://www.google.com/search?q=${encodeURIComponent(`${dest} travel blog`)}` },
   });
 }
+
+// Paywall: only checks the user isn't locked out (CLAUDE.md 22). Admins and premium users go straight through.
+export const GET = gated("travel", handleGET, { checkOnly: true });
