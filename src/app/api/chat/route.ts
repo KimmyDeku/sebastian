@@ -1,3 +1,7 @@
+import { moderate } from "@/lib/security/moderation";
+import { userText, politeReply } from "@/lib/security/guard";
+import { recordIncident } from "@/lib/security/report";
+import { userFromRequest } from "@/lib/server/notify";
 import { useFeature } from "@/lib/server/paywall";
 import { SEBASTIAN_CORE, claude, errorResponse, extractJSON } from "@/lib/server/ai";
 import { codeComplete, codeReady } from "@/lib/server/code";
@@ -87,6 +91,14 @@ ${ROUTER}`;
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
+  // Second safety layer: the AI safety model (the gateway's rules already ran in the middleware).
+  const lastUser = userText("/api/chat", body);
+  const flagged = await moderate(lastUser);
+  if (flagged) {
+    const who = await userFromRequest(req).catch(() => null);
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) await recordIncident({ user_id: who?.id, email: who?.email, category: flagged.category!, severity: flagged.severity!, action: flagged.action === "support" ? "supported" : "refused", route: "/api/chat", reasons: flagged.reasons, excerpt: lastUser, ip: (req.headers.get("x-forwarded-for") || "").split(",")[0] }).catch(() => null);
+    return Response.json({ ok: true, reply: politeReply(flagged), guard: flagged.category });
+  }
   const day = await useFeature(req, "chat");
   if (day.response) return day.response;
   const conv = body.conversation_id ? await useFeature(req, "chat_conversation", { conversationId: String(body.conversation_id) }) : null;

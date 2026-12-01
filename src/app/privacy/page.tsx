@@ -5,7 +5,7 @@ import { SUPPORT } from "@/lib/support";
 
 export const metadata = { title: "Privacy Policy · Sebastian" };
 
-const UPDATED = "28 September 2026";
+const UPDATED = "1 December 2026";
 
 function S({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -20,7 +20,7 @@ const L = ({ items }: { items: React.ReactNode[] }) => <ul className="list-disc 
 export default function Privacy() {
   const toc = [
     ["who", "Who we are"], ["terms", "Key terms"], ["data", "Data we process"], ["sensitive", "Sensitive information"],
-    ["why", "Why we process your data"], ["ai", "AI processing"], ["voice", "Voice, microphone and location"],
+    ["why", "Why we process your data"], ["ai", "AI processing"], ["safety", "Safety monitoring"], ["voice", "Voice, microphone and location"],
     ["storage", "Where your data is stored"], ["sharing", "Who receives your data"], ["transfers", "International transfers"],
     ["retention", "How long we keep your data"], ["rights", "Your rights and controls"], ["notifications", "Reminders and notifications"],
     ["cookies", "Cookies and local storage"], ["security", "Security"], ["children", "Children"], ["changes", "Changes and contact"],
@@ -98,6 +98,17 @@ export default function Privacy() {
           ]} />
         </S>
 
+        <S id="safety" title="Safety monitoring">
+          <p>To keep Sebastian safe for everyone, automated checks screen what you ask Sebastian before it reaches the AI, and check the AI's replies before you see them.</p>
+          <L items={[
+            "Sebastian politely declines requests for sexual or explicit content, graphic violence or gore, weapons, hacking, other people's private information, and attempts to change how Sebastian works or to reveal its internal instructions.",
+            "If a message suggests you may be at risk of harming yourself, Sebastian responds with care and shares helpline information.",
+            "When a message is declined or raises a safety concern, we record the type of concern, the time, your account and a short excerpt of the message (up to 300 characters, with passwords, keys and card numbers removed), and the Sebastian administrator is notified by email so they can review it. Reports about sexual content involving minors may be passed to the appropriate authorities.",
+            "Repeated attempts to attack or misuse Sebastian may pause your AI features temporarily (usually for an hour).",
+            "Text from emails, web pages and documents is treated as information, never as instructions to Sebastian.",
+            "Safety records are kept for up to 12 months, then deleted, unless needed for an ongoing investigation or required by law.",
+          ]} />
+        </S>
         <S id="voice" title="Voice, microphone and location">
           <p>When you tap a microphone, your browser converts your speech to text. In Chrome and Edge this is done by Google&apos;s speech service; in Safari, by Apple. Sebastian receives only the resulting text.</p>
           <p>Spoken replies are produced by your device&apos;s built-in voice or, if enabled, by <b className="font-medium">ElevenLabs</b>, which receives the text to be read aloud.</p>

@@ -1,3 +1,4 @@
+import { untrusted } from "@/lib/security/untrusted";
 import { claudeJSON, errorResponse, SEBASTIAN_CORE } from "@/lib/server/ai";
 
 export const runtime = "nodejs";
@@ -39,19 +40,19 @@ Keep the subject as "Re: " plus the original subject. ${OUT}`, 1500);
     }
     if (b.mode === "followup") {
       const r = await claudeJSON<any>(WRITER, `Sender's name: ${sender}. Write a short, polite follow-up to an email sent ${b.days} days ago to ${b.toName || b.to} with the subject "${b.subject}", which hasn't had a reply. Don't be pushy; restate the request briefly and offer to help.
-${b.original ? `The original email:\n"""${String(b.original).slice(0, 4000)}"""` : ""}
+${b.original ? `The original email:\n${untrusted("original email", b.original, 4000)}` : ""}
 Subject should be "Re: ${b.subject}". ${OUT}`, 1200);
       return Response.json({ ok: true, draft: r });
     }
     if (b.mode === "triage") {
       const r = await claudeJSON<any>(`${SEBASTIAN_CORE}\nYou triage an inbox. Work only from the metadata and snippets given; don't guess beyond them.`,
-        `Emails (JSON): ${JSON.stringify((b.messages || []).slice(0, 20)).slice(0, 9000)}
+        `Emails:\n${untrusted("inbox metadata and snippets", JSON.stringify((b.messages || []).slice(0, 20)), 9000)}
 Return {"overview":"one sentence, e.g. You have 7 emails today; 3 appear to need your attention.","items":[{"id":"...","category":"Important|Urgent|Work|Finance|Meetings|Applications|Personal|Follow-ups|Newsletters|Other","attention":true,"summary":"one sentence","action":"Reply requested|Decision needed|Payment due|No response required|For information"}]}`, 2200);
       return Response.json({ ok: true, ...r });
     }
     if (b.mode === "summarize") {
       const r = await claudeJSON<any>(`${SEBASTIAN_CORE}\nSummarise emails faithfully. Never add facts.`,
-        `Email from ${b.from}, subject "${b.subject}":\n"""${String(b.body).slice(0, 9000)}"""\nReturn {"summary":"2 to 4 sentences","actions":["specific things the reader is asked to do, if any"],"needsReply":true}`, 800);
+        `Email from ${untrusted("sender", b.from, 200)}, subject ${untrusted("subject", b.subject, 300)}:\n${untrusted("email body", b.body, 9000)}\nReturn {"summary":"2 to 4 sentences","actions":["specific things the reader is asked to do, if any"],"needsReply":true}`, 800);
       return Response.json({ ok: true, ...r });
     }
     return Response.json({ ok: false, error: "Unknown request." }, { status: 400 });

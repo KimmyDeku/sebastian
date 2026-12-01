@@ -55,6 +55,7 @@ function Console({ onSignOut }: { onSignOut: () => void }) {
           <div key={l} className={box}><p className="text-[12px] text-muted inline-flex items-center gap-1.5"><I className="w-4 h-4 text-gold" />{l}</p><p className="font-serif text-2xl mt-1">{v}</p>{sub && <p className="text-[11.5px] text-muted">{sub}</p>}</div>))}
       </section>
       {d.activity ? <Activity a={d.activity} /> : <p className="text-[12.5px] text-muted mt-5">Daily activity isn't available yet: run the migration 20261202000000_daily_activity.sql in Supabase.</p>}
+      <Security rows={d.security} />
       <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 mt-5 items-start">
         <section className={box} aria-label="Feedback">
           <h2 className="font-serif text-xl">Feedback</h2>
@@ -157,6 +158,31 @@ function Activity({ a }: { a: { daily: { day: string; users: number }[]; today: 
               <div className="h-1.5 rounded-full bg-cream mt-1 overflow-hidden"><div className="h-full rounded-full bg-ink" style={{ width: `${(c.users / total) * 100}%` }} /></div>
             </li>))}</ul>)}
       </div>
+    </section>
+  );
+}
+
+const SEV: Record<string, string> = { critical: "bg-[#B42318] text-white", high: "bg-[#FDE8E8] text-[#B42318]", medium: "bg-[#FEF3C7] text-[#92400E]" };
+/** Safety incidents the AI gateway caught (most recent first). */
+function Security({ rows }: { rows: any[] | null }) {
+  const [all, setAll] = useState(false);
+  if (rows === null) return <p className="text-[12.5px] text-muted mt-5">Security events aren't available yet: run the migration 20261205000000_security.sql in Supabase.</p>;
+  const day = rows.filter((r) => Date.now() - Date.parse(r.created_at) < 86400000);
+  const shown = all ? rows : rows.slice(0, 6);
+  return (
+    <section className={cx(box, "mt-5")} aria-label="Security">
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1"><h2 className="font-serif text-xl mr-auto">Security</h2>
+        <span className="text-[12.5px] text-muted">Last 24 hours <b className="text-ink">{day.length}</b></span>
+        <span className="text-[12.5px] text-muted">Critical <b className="text-ink">{rows.filter((r) => r.severity === "critical").length}</b></span></div>
+      {!rows.length ? <p className="text-[13px] text-muted mt-2">No incidents. Sebastian's safety checks haven't had to step in.</p> : (
+        <ul className="mt-3 space-y-2">{shown.map((r) => (
+          <li key={r.id} className="rounded-xl border border-line p-3 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2"><span className={cx("text-[10.5px] uppercase tracking-wide rounded-full px-2 py-0.5", SEV[r.severity])}>{r.severity}</span>
+              <b className="font-medium">{String(r.category).replace(/_/g, " ")}</b><span className="text-muted">· {r.action}{r.emailed ? " · emailed" : ""}</span>
+              <span className="text-muted text-[11.5px] ml-auto">{r.email || "unknown"} · {r.route || "-"} · {when(r.created_at)}</span></div>
+            {r.excerpt && <p className="mt-1.5 text-ink/80 break-words">"{r.excerpt}"</p>}
+          </li>))}</ul>)}
+      {rows.length > 6 && <button onClick={() => setAll(!all)} className="mt-3 text-[12.5px] underline">{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
     </section>
   );
 }

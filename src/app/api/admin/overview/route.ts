@@ -16,6 +16,7 @@ export const GET = adminOnly(async () => {
     c.from("billing_plans").select("*").order("sort"),
     c.rpc("activity_summary", { p_days: 30 }),
   ]);
+  const { data: security } = await c.from("security_events").select("id, created_at, email, category, severity, action, route, reasons, excerpt, emailed").order("created_at", { ascending: false }).limit(60);
   const ratings = (fb.data || []).map((r: any) => r.rating);
   const month = now.slice(0, 7);
   return Response.json({
@@ -25,6 +26,7 @@ export const GET = adminOnly(async () => {
     revenue: { total: (pays.data || []).reduce((n: number, p: any) => n + Number(p.amount), 0), thisMonth: (pays.data || []).filter((p: any) => p.confirmed_at.startsWith(month)).reduce((n: number, p: any) => n + Number(p.amount), 0), payments: (pays.data || []).length },
     feedback: { count: ratings.length, average: ratings.length ? Math.round((ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) * 10) / 10 : null, distribution: [1, 2, 3, 4, 5].map((s) => ratings.filter((r: number) => r === s).length) },
     activity: activity.error ? null : activity.data,
+    security: security || null,
     recentPayments: recentPays.data || [], recentFeedback: recentFb.data || [], limits: limits.data || [], plans: plans.data || [],
   }, { headers: { "cache-control": "no-store" } });
 });
