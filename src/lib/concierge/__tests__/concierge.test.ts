@@ -1,20 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeDb } from "./fakeDb";
-import { harareSuggestions, dubaiSuggestions, offer, sampleTask, passenger } from "./fixtures";
+import { harareSuggestions, dubaiSuggestions, offer, sampleTask, passenger, placesFixture, staysFixture } from "./fixtures";
 
 let DB = fakeDb();
 vi.mock("@/lib/server/push", () => ({ db: () => DB.client }));
+// TEST FIXTURES: the map and TripAdvisor lookups.
+vi.mock("@/lib/server/places", () => ({ geocodeText: async () => ({ lat: 25.2048, lng: 55.2708, label: "Dubai" }), searchPlaces: async () => placesFixture }));
+vi.mock("@/lib/server/tripadvisor", () => ({ tripadvisorFind: async (q: string) => (/Rove/.test(q) ? { id: "ta1", name: "Rove Downtown", rating: 4.5, reviews: 6300, url: "https://www.tripadvisor.com/rove" } : null) }));
 
 // A simulated Duffel at the network level (TEST ONLY), so the real adapter code runs.
 const duffel: any = {};
 function resetDuffel() {
   Object.assign(duffel, { offers: [offer("off_direct", "812.40"), offer("off_stop", "640.10", { stops: true }), offer("off_flex", "990.00", { refundable: true, duration: "PT6H50M" })],
-    priceOverride: null as string | null, orderMode: "ok" as "ok" | "timeout", orders: [] as any[], calls: [] as string[], searchFailures: 0 });
+    priceOverride: null as string | null, orderMode: "ok" as "ok" | "timeout", orders: [] as any[], calls: [] as string[], searchFailures: 0, staysEnabled: false });
 }
 global.fetch = vi.fn(async (url: any, init: any = {}) => {
   const u = new URL(String(url)); const path = u.pathname; const method = init.method || "GET";
   duffel.calls.push(`${method} ${path}`);
   const json = (b: any, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  if (path === "/stays/search") return duffel.staysEnabled ? json(staysFixture) : json({ errors: [{ message: "Stays is not enabled" }] }, 403);
   if (path === "/places/suggestions") return json({ data: /harare/i.test(u.searchParams.get("query") || "") ? harareSuggestions : dubaiSuggestions });
   if (path === "/air/offer_requests") { if (duffel.searchFailures-- > 0) return json({ errors: [{ message: "Too many requests" }] }, 429); return json({ data: { id: "orq_1", passengers: [{ id: "pas_1", type: "adult" }] } }); }
   if (path === "/air/offers") return json({ data: duffel.offers, meta: { after: null } });
@@ -82,7 +86,8 @@ describe("booking input (5.2, 5.3)", () => {
     const { BookingInput, bookingTitle } = await import("../booking-types");
     const b = BookingInput.parse(sampleTask);
     expect(b.budget).toBeNull(); expect(b.device_location).toBe(false);
-    expect(bookingTitle(b)).toBe("Return flight Harare → Dubai, 15 Feb 2027 – 22 Feb 2027");
+    expect(bookingTitle(b)).toBe("Trip to Dubai: flights from Harare and a stay, 15 Feb 2027 – 22 Feb 2027");
+    expect(bookingTitle(BookingInput.parse({ ...sampleTask, kind: "flights", hotel: { enabled: false, rooms: 1 } }))).toBe("Return flight Harare → Dubai, 15 Feb 2027 – 22 Feb 2027");
   });
   it("rejects past dates, broken return trips and impossible hotel dates", async () => {
     const { BookingInput } = await import("../booking-types");
@@ -90,6 +95,8 @@ describe("booking input (5.2, 5.3)", () => {
     expect(BookingInput.safeParse({ ...sampleTask, legs: [sampleTask.legs[0], { origin: "Dubai", destination: "Lusaka", date: "2027-02-22" }] }).success).toBe(false);
     expect(BookingInput.safeParse({ ...sampleTask, hotel: { enabled: true, check_in: "2027-02-22", check_out: "2027-02-15", rooms: 1 } }).success).toBe(false);
     expect(BookingInput.safeParse({ ...sampleTask, device_location: true }).success).toBe(false);
+    expect(BookingInput.safeParse({ kind: "stays", legs: [], adults: 1, hotel: { enabled: true, check_in: "2027-02-15", check_out: "2027-02-18", rooms: 1 } }).success).toBe(false); // needs a destination
+    expect(BookingInput.safeParse({ kind: "flights", legs: [], adults: 1 }).success).toBe(false); // needs a route
   });
 });
 
@@ -126,19 +133,65 @@ describe("offers (5.6, 5.7)", () => {
   });
 });
 
+describe("stays (5.9)", () => {
+  const stayTask = { kind: "stays", legs: [], adults: 2, children_ages: [5], cabin: "economy", hotel: { enabled: true, destination: "Dubai", check_in: "2027-02-15", check_out: "2027-02-18", rooms: 1 } };
+  it("a stay works without any flight connection, and never calls Duffel flights", async () => {
+    delete process.env.DUFFEL_API_TOKEN;
+    const s = await runUntilIdle(await start(stayTask));
+    expect(s.state).toBe("awaiting_selection");
+    expect(DB.tables.flight_offers || []).toHaveLength(0);
+    expect(duffel.calls.filter((c: string) => c.includes("/air/"))).toHaveLength(0);
+    expect(DB.tables.hotel_results).toHaveLength(2);
+  });
+  it("shows live availability and prices only when Duffel Stays returns them, ranked first", async () => {
+    duffel.staysEnabled = true;
+    await runUntilIdle(await start(stayTask));
+    const top = DB.tables.hotel_results.find((h: any) => h.rank === 1);
+    expect(top.hotel).toMatchObject({ name: "Sebastian Test Hotel", availability_checked: true, total_amount: "735.00", currency: "USD", nights: 3 });
+    expect(events()).toMatch(/Duffel Stays returned 1 property with availability/);
+  });
+  it("puts every guest detail into the Booking.com link (children's ages too)", async () => {
+    const { bookingComUrl } = await import("../hotels");
+    const u = new URL(bookingComUrl({ destination: "Dubai", check_in: "2027-02-15", check_out: "2027-02-18", adults: 2, children_ages: [5, 9], rooms: 1 }, "Rove Downtown"));
+    expect(u.hostname).toBe("www.booking.com");
+    expect(Object.fromEntries(["ss", "checkin", "checkout", "group_adults", "group_children", "no_rooms"].map((k) => [k, u.searchParams.get(k)]))).toEqual({ ss: "Rove Downtown, Dubai", checkin: "2027-02-15", checkout: "2027-02-18", group_adults: "2", group_children: "2", no_rooms: "1" });
+    expect(u.searchParams.getAll("age")).toEqual(["5", "9"]);
+  });
+  it("choosing a stay only records it; nothing is booked", async () => {
+    const { selectHotel } = await import("../server/booking");
+    const { ownedSession } = await import("../server/store");
+    const ref = await start(stayTask); await runUntilIdle(ref);
+    await selectHotel(await ownedSession(UID, ref), DB.tables.hotel_results[0].id);
+    expect(DB.tables.hotel_results.filter((h: any) => h.selected)).toHaveLength(1);
+    expect(events()).toMatch(/hasn't booked it or checked its availability/);
+    expect(DB.tables.booking_orders || []).toHaveLength(0);
+  });
+  it("a trip without flight access still finds the stay, and says flights weren't searched", async () => {
+    delete process.env.DUFFEL_API_TOKEN;
+    const s = await runUntilIdle(await start());
+    expect(s.state).toBe("awaiting_selection");
+    expect(events()).toMatch(/Flight search isn't connected.*still look for your stay/s);
+    expect(DB.tables.hotel_results.length).toBeGreaterThan(0);
+  });
+});
+
 describe("booking workflow (5.5, 5.11, 5.13, 15.2)", () => {
   it("is honest when Duffel isn't connected: no search, no invented flights", async () => {
     delete process.env.DUFFEL_API_TOKEN;
-    const s = await runUntilIdle(await start());
+    const s = await runUntilIdle(await start({ ...sampleTask, kind: "flights", hotel: { enabled: false, rooms: 1 } }));
     expect(s.state).toBe("needs_attention"); expect(duffel.calls).toHaveLength(0);
     expect(events()).toMatch(/isn't connected/);
   });
-  it("searches, compares, and says hotels aren't connected", async () => {
+  it("searches flights and real hotels; without Duffel Stays, hotels are clearly marked unchecked", async () => {
     const s = await runUntilIdle(await start());
     expect(s.state).toBe("awaiting_selection");
     expect(DB.tables.flight_offers).toHaveLength(3);
     expect(events()).toMatch(/Duffel returned 3 offers/);
-    expect(events()).toMatch(/Hotel search isn't connected yet/);
+    expect(events()).toMatch(/Duffel Stays isn't enabled on this Duffel account/);
+    expect(events()).toMatch(/Found 2 hotels near Dubai, with TripAdvisor ratings for 1\. Sebastian hasn't checked their availability or prices/);
+    const rove = DB.tables.hotel_results.find((h: any) => h.hotel.name === "Rove Downtown").hotel;
+    expect(rove).toMatchObject({ availability_checked: false, total_amount: null, tripadvisor: { rating: 4.5, reviews: 6300 } });
+    expect(rove.booking_url).toContain("checkin=2027-02-15"); expect(rove.booking_url).toContain("checkout=2027-02-22"); expect(rove.booking_url).toContain("group_adults=1");
     expect(events()).toMatch(/Device location is not used/);
     expect(events()).toMatch(/Also serving Dubai: Al Maktoum International Airport \(DWC\)/);
     expect(duffel.calls.filter((c: string) => c === "POST /air/orders")).toHaveLength(0);
@@ -150,8 +203,13 @@ describe("booking workflow (5.5, 5.11, 5.13, 15.2)", () => {
   });
   it("reports no results honestly", async () => {
     duffel.offers = [];
-    const s = await runUntilIdle(await start());
+    const s = await runUntilIdle(await start({ ...sampleTask, kind: "flights", hotel: { enabled: false, rooms: 1 } }));
     expect(s.state).toBe("research_completed"); expect(events()).toMatch(/No flights were returned.*Nothing was invented/s);
+  });
+  it("on a trip with no flights, still offers the hotels and says no flights came back", async () => {
+    duffel.offers = [];
+    const s = await runUntilIdle(await start());
+    expect(s.state).toBe("awaiting_selection"); expect(events()).toMatch(/Duffel returned 0 offers/);
   });
   it("asks for passengers only after an offer is chosen, then needs approval; declining orders nothing", async () => {
     const { selectOffer, reject } = await import("../server/booking");

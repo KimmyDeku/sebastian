@@ -15,7 +15,11 @@ export const offer = (id: string, total: string, opts: { stops?: boolean; refund
   ],
 });
 export const sampleTask = {
-  trip_type: "return", legs: [{ origin: "Harare", destination: "Dubai", date: "2027-02-15" }, { origin: "Dubai", destination: "Harare", date: "2027-02-22" }],
-  adults: 1, children_ages: [], cabin: "economy", budget: null, hotel: { enabled: true, check_in: "2027-02-15", check_out: "2027-02-22", rooms: 1 }, device_location: false,
+  kind: "trip", trip_type: "return", legs: [{ origin: "Harare", destination: "Dubai", date: "2027-02-15" }, { origin: "Dubai", destination: "Harare", date: "2027-02-22" }],
+  adults: 1, children_ages: [], cabin: "economy", budget: null, hotel: { enabled: true, destination: "Dubai", check_in: "2027-02-15", check_out: "2027-02-22", rooms: 1 }, device_location: false,
 };
+export const placesFixture = { provider: "Google Maps", center: { lat: 25.2048, lng: 55.2708 }, results: [
+  { id: "g1", name: "Rove Downtown", address: "Downtown Dubai", lat: 25.19, lng: 55.28, rating: 4.4, ratingCount: 9120, mapsUrl: "https://maps.google.com/?q=rove" },
+  { id: "g2", name: "Atlantis The Palm", address: "Palm Jumeirah", lat: 25.13, lng: 55.117, rating: 4.6, ratingCount: 50211, mapsUrl: "https://maps.google.com/?q=atlantis" } ] };
+export const staysFixture = { data: { results: [{ id: "srr_1", cheapest_rate_total_amount: "735.00", cheapest_rate_currency: "USD", accommodation: { name: "Sebastian Test Hotel", rating: 4, review_score: 8.7, review_count: 412, location: { address: { line_one: "1 Test Road", city_name: "Dubai" }, geographic_coordinates: { latitude: 25.2, longitude: 55.27 } }, photos: [{ url: "https://example.test/p.jpg" }] } }] } };
 export const passenger = { id: "pas_1", title: "ms", given_name: "Tendai", family_name: "Moyo", gender: "f", born_on: "1990-04-02", email: "tendai@example.com", phone_number: "+263771234567" };

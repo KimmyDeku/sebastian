@@ -3,6 +3,9 @@ import { db } from "@/lib/server/push";
 import * as D from "../duffel";
 import { normalizeDuffel, rankOffers, materialChanges, type Offer } from "../offers";
 import { PassengerInput, type BookingSpec } from "../booking-types";
+import { duffelStays, hotelListings, rankHotels, type Hotel } from "../hotels";
+import { searchPlaces, geocodeText } from "@/lib/server/places";
+import { tripadvisorFind } from "@/lib/server/tripadvisor";
 import { addEvent, transition, patchSession, requestApproval, approvalFor, decide, snapshotIntact, ConciergeError } from "./store";
 
 const c = () => db();
@@ -25,6 +28,14 @@ export async function bookingStep(s: any): Promise<any> {
     }
     case "checking_permissions": {
       const mode = D.duffelMode();
+      if (spec.kind === "stays") {
+        await addEvent(s, { event_type: "action", actor_type: "system", result_status: "completed", result_summary: "This is a stay only: no flights will be searched." });
+        return transition(s, "preparing", { current_step: "hotel_search", execution_mode: "provider_api" });
+      }
+      if (mode === "not_configured" && spec.kind === "trip") {
+        await addEvent(s, { event_type: "outcome", actor_type: "system", provider_name: PROVIDER, result_status: "skipped", result_summary: "Flight search isn't connected (no Duffel token), so no flights will be searched. I'll still look for your stay." });
+        return transition(s, "preparing", { current_step: "hotel_search", result: { ...s.result, skip_flights: true } });
+      }
       if (mode === "not_configured") {
         await addEvent(s, { event_type: "error", actor_type: "system", provider_name: PROVIDER, result_status: "failed", result_summary: "Flight search isn't connected: no Duffel API token is set up, so no flights were searched." });
         return transition(s, "needs_attention", { last_error_code: "not_configured", last_error_message: "Flight search isn't connected yet (Duffel)." });
@@ -33,6 +44,7 @@ export async function bookingStep(s: any): Promise<any> {
       return transition(s, "preparing", { current_step: "resolve_airports", execution_mode: "provider_api" });
     }
     case "preparing": {
+      if (s.current_step === "hotel_search") return transition(s, "executing", { current_step: "hotel_search" });
       const names = Array.from(new Set(spec.legs.flatMap((l) => [l.origin, l.destination])));
       const resolved: Record<string, any> = {};
       for (const n of names) {
@@ -49,17 +61,20 @@ export async function bookingStep(s: any): Promise<any> {
     }
     case "executing": {
       if (s.current_step === "flight_search") return flightSearch(s, spec);
-      // Hotels: no authorised hotel supplier is configured, so none are shown (5.9).
-      if (spec.hotel.enabled) await addEvent(s, { event_type: "outcome", actor_type: "system", step_id: "hotel_search", result_status: "skipped", result_summary: "Hotel search isn't connected yet: no authorised hotel supplier is set up, so no hotels or prices are shown. Your flight search is unaffected." });
+      if (s.current_step === "hotel_search" && spec.hotel.enabled) return hotelSearch(s, spec);
       return transition(s, "reviewing", { current_step: "review" });
     }
     case "reviewing": {
-      const { count } = await c().from("flight_offers").select("id", { count: "exact", head: true }).eq("session_id", s.id);
-      if (!count) {
-        await addEvent(s, { event_type: "outcome", actor_type: "system", result_status: "completed", result_summary: "No flights were returned for these dates and filters. Nothing was invented. You could allow more stops, try nearby dates, or try another airport." });
+      const [{ count: flights }, { count: hotels }] = await Promise.all([
+        c().from("flight_offers").select("id", { count: "exact", head: true }).eq("session_id", s.id),
+        c().from("hotel_results").select("id", { count: "exact", head: true }).eq("session_id", s.id),
+      ]);
+      if (!flights && !hotels) {
+        await addEvent(s, { event_type: "outcome", actor_type: "system", result_status: "completed", result_summary: spec.kind === "stays" ? "No hotels were found for this destination. Nothing was invented. Try a nearby area or a larger city." : "No flights were returned for these dates and filters. Nothing was invented. You could allow more stops, try nearby dates, or try another airport." });
         return transition(s, "research_completed", { service_status: "research_completed" });
       }
-      await addEvent(s, { event_type: "outcome", actor_type: "agent", step_id: "review", result_status: "completed", result_summary: `Comparison ready: ${count} offer${count > 1 ? "s" : ""}, labelled by value, price, journey time and stops. Choose one to see the latest price, or finish without booking.` });
+      const parts = [flights ? `${flights} flight offer${flights > 1 ? "s" : ""}` : "", hotels ? `${hotels} hotel${hotels > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ");
+      await addEvent(s, { event_type: "outcome", actor_type: "agent", step_id: "review", result_status: "completed", result_summary: `Ready to compare: ${parts}. Choose what suits you, or finish without booking.` });
       return transition(s, "awaiting_selection", { service_status: "awaiting_user_selection" });
     }
     case "approved": return refreshBeforeOrder(s);
@@ -86,7 +101,7 @@ async function flightSearch(s: any, spec: BookingSpec) {
     if (ranked.length) await c().from("flight_offers").upsert(ranked.map((r) => ({ session_id: s.id, user_id: s.user_id, search_id: search.id, provider: "duffel", provider_offer_id: r.offer.provider_offer_id, offer: { ...r.offer, reasons: r.reasons }, total_amount: Number(r.offer.total_amount), currency: r.offer.currency, retrieved_at: at, expires_at: r.offer.expires_at, labels: r.labels, rank: r.rank })), { onConflict: "session_id,provider,provider_offer_id" });
     await c().from("flight_searches").update({ status: "completed", provider_request_id: req.id, offers_count: raw.length, completed_at: at }).eq("id", search.id);
     await addEvent(s, { event_type: "outcome", actor_type: "provider", provider_name: PROVIDER, action_type: "search_flights", result_status: "completed", result_summary: `Duffel returned ${raw.length} offer${raw.length === 1 ? "" : "s"}${raw.length !== ranked.length ? `; ${raw.length - ranked.length} didn't match your stop limit` : ""}.`, metadata: { offer_request_id: req.id } });
-    return patchSession(s, { current_step: "hotel_search" });
+    return spec.hotel.enabled ? patchSession(s, { current_step: "hotel_search" }) : transition(s, "reviewing", { current_step: "review" });
   } catch (e: any) {
     await c().from("flight_searches").update({ status: "failed", error_code: e?.code || "unknown", completed_at: now() }).eq("id", search.id);
     const tries = (s.result?.flight_retries || 0) + 1;
@@ -229,4 +244,48 @@ async function verifyOrder(s: any) {
   const { data: art } = await c().from("concierge_artifacts").insert({ session_id: s.id, user_id: s.user_id, artifact_type: "itinerary", provider_reference: o.id, content: itinerary, sensitivity: "personal" }).select("id").single();
   await addEvent(s, { event_type: "outcome", actor_type: "provider", provider_name: PROVIDER, action_type: "create_flight_order", result_status: "completed", evidence_id: art?.id, result_summary: `Duffel confirmed booking reference ${o.booking_reference} (test mode: no real ticket).` });
   return transition(s, "completed", { service_status: "booking_confirmed", result: { ...s.result, itinerary } });
+}
+
+/** Hotels (5.9): Duffel Stays for live availability where enabled; otherwise real listings, clearly unchecked. */
+async function hotelSearch(s: any, spec: BookingSpec) {
+  const h = spec.hotel;
+  const q = { destination: h.destination!, check_in: h.check_in!, check_out: h.check_out!, adults: spec.adults, children_ages: spec.children_ages, rooms: h.rooms };
+  let at: { lat: number; lng: number } | null = null;
+  try { const g = await geocodeText(q.destination); at = { lat: g.lat, lng: g.lng }; } catch {}
+  let hotels: Hotel[] = [];
+  if (D.duffelMode() !== "not_configured" && at) {
+    await addEvent(s, { event_type: "action", actor_type: "worker", provider_name: "Duffel Stays", action_type: "search_hotels", risk_level: "R0", result_status: "running", result_summary: `Checking availability near ${q.destination}, ${q.check_in} to ${q.check_out}.` });
+    try {
+      hotels = await duffelStays(q, at);
+      await addEvent(s, { event_type: "outcome", actor_type: "provider", provider_name: "Duffel Stays", result_status: "completed", result_summary: `Duffel Stays returned ${hotels.length} propert${hotels.length === 1 ? "y" : "ies"} with availability for your dates.` });
+    } catch (e: any) {
+      await addEvent(s, { event_type: "outcome", actor_type: "provider", provider_name: "Duffel Stays", result_status: "skipped", result_summary: `${e?.message || "Duffel Stays failed."} Live hotel availability couldn't be checked here.` });
+    }
+  }
+  if (!hotels.length) {
+    try {
+      hotels = await hotelListings(q, at, { search: searchPlaces, tripadvisor: (n) => tripadvisorFind(n, "hotels") });
+      const ta = hotels.filter((x) => x.tripadvisor).length;
+      await addEvent(s, { event_type: "outcome", actor_type: "provider", provider_name: hotels[0]?.rating?.source || "Maps", action_type: "search_hotels", result_status: "completed",
+        result_summary: hotels.length ? `Found ${hotels.length} hotels near ${q.destination}${ta ? `, with TripAdvisor ratings for ${ta}` : ""}. Sebastian hasn't checked their availability or prices: each has a "Check availability on Booking.com" link with your dates and guests filled in.` : `No hotels were found near ${q.destination}.` });
+    } catch (e: any) {
+      await addEvent(s, { event_type: "error", actor_type: "provider", result_status: "failed", result_summary: `Hotels couldn't be looked up: ${e?.message || "the map service failed"}. Nothing was invented.` });
+    }
+  }
+  const ranked = rankHotels(hotels);
+  if (ranked.length) await c().from("hotel_results").upsert(ranked.map((x, i) => ({ session_id: s.id, user_id: s.user_id, source: x.source, provider_ref: x.provider_ref, hotel: x, availability_checked: x.availability_checked, total_amount: x.total_amount ? Number(x.total_amount) : null, currency: x.currency, rank: i + 1 })), { onConflict: "session_id,source,provider_ref" });
+  return transition(s, "reviewing", { current_step: "review" });
+}
+
+/** The user chose a stay. Recorded only (R1): Sebastian doesn't book hotels, and says so. */
+export async function selectHotel(s: any, hotelRowId: string) {
+  if (!["awaiting_selection", "research_completed"].includes(s.state)) throw new ConciergeError("Stays can be chosen while the comparison is open.", 409, "bad_state");
+  const { data: row } = await c().from("hotel_results").select("*").eq("id", hotelRowId).eq("session_id", s.id).maybeSingle();
+  if (!row) throw new ConciergeError("Hotel not found.", 404, "not_found");
+  await c().from("hotel_results").update({ selected: false }).eq("session_id", s.id);
+  await c().from("hotel_results").update({ selected: true }).eq("id", row.id);
+  const h = row.hotel as Hotel;
+  await addEvent(s, { event_type: "outcome", actor_type: "user", action_type: "shortlist", risk_level: "R1", result_status: "completed",
+    result_summary: h.availability_checked ? `You chose ${h.name} (${h.currency} ${h.total_amount} for ${h.nights} nights, from Duffel Stays). Booking stays through Sebastian isn't set up yet, so nothing was booked.` : `You chose ${h.name}. Sebastian hasn't booked it or checked its availability: use "Check availability on Booking.com" to see live rooms and prices for your dates.` });
+  return { session: s, hotel: h };
 }

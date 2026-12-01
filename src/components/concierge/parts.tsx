@@ -119,3 +119,36 @@ export function PassengerForm({ ids, onSubmit, onClose, busy }: { ids: { id: str
     </Modal>
   );
 }
+
+/** One stay. A price appears only when a supplier returned it; otherwise availability is plainly "not checked". */
+export function HotelCard({ row, onChoose, busy, disabled }: { row: any; onChoose: () => void; busy: boolean; disabled: boolean }) {
+  const h = row.hotel;
+  return (
+    <article className={cx("rounded-2xl border bg-paper overflow-hidden flex flex-col sm:flex-row", row.selected ? "border-ink" : "border-line")}>
+      {h.photo ? <img src={h.photo} alt="" loading="lazy" decoding="async" className="sm:w-44 h-36 sm:h-auto object-cover bg-cream" /> : <div className="sm:w-44 h-24 sm:h-auto bg-cream" aria-hidden />}
+      <div className="p-4 flex-1 min-w-0">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="flex-1 min-w-[160px]">
+            <p className="font-medium">{h.name}{row.selected && <span className="ml-2 text-[11px] rounded-full bg-ink text-white px-2 py-0.5">Your choice</span>}</p>
+            <p className="text-[12px] text-muted">{h.address || "Address not provided"}{h.distance_km != null ? ` · ${h.distance_km} km from the centre (straight line)` : ""}</p>
+          </div>
+          <div className="text-right">
+            {h.availability_checked && h.total_amount ? <><p className="font-serif text-xl">{h.currency} {Number(h.total_amount).toFixed(2)}</p><p className="text-[11px] text-muted">Total for {h.nights} night{h.nights > 1 ? "s" : ""} · available (Duffel Stays)</p></>
+              : <p className="text-[11.5px] rounded-full bg-[#FEF3C7] text-[#92400E] px-2.5 py-1">Availability not checked</p>}
+          </div>
+        </div>
+        <p className="text-[12.5px] mt-2">
+          {h.rating ? <>★ {h.rating.value}{h.rating.count ? ` (${Number(h.rating.count).toLocaleString()} reviews)` : ""} on {h.rating.source}</> : "No rating provided"}
+          {h.tripadvisor?.rating ? <> · ★ {h.tripadvisor.rating}{h.tripadvisor.reviews ? ` (${Number(h.tripadvisor.reviews).toLocaleString()} reviews)` : ""} on TripAdvisor</> : null}
+          {h.stars ? <> · {h.stars}-star</> : null}
+        </p>
+        <div className="flex flex-wrap gap-2 mt-3">
+          <a href={h.booking_url} target="_blank" rel="noopener noreferrer" className="h-9 px-3.5 rounded-full bg-ink text-white text-[12.5px] inline-flex items-center">Check availability on Booking.com</a>
+          {h.tripadvisor?.url && <a href={h.tripadvisor.url} target="_blank" rel="noopener noreferrer" className="h-9 px-3.5 rounded-full border border-line text-[12.5px] inline-flex items-center">TripAdvisor reviews</a>}
+          {h.maps_url && <a href={h.maps_url} target="_blank" rel="noopener noreferrer" className="h-9 px-3.5 rounded-full border border-line text-[12.5px] inline-flex items-center">Map</a>}
+          <Button size="sm" variant="outline" onClick={onChoose} disabled={disabled || row.selected} loading={busy}>{row.selected ? "Chosen" : "Choose this stay"}</Button>
+        </div>
+      </div>
+    </article>
+  );
+}

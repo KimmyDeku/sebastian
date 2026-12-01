@@ -7,7 +7,7 @@ import { bookingStep } from "./booking";
 
 export const providerStatus = () => ({
   flights: { provider: "Duffel", status: duffelMode() },
-  hotels: { provider: null, status: "not_configured" as const },
+  hotels: { provider: duffelMode() === "not_configured" ? "Google Maps + TripAdvisor (availability not checked)" : "Duffel Stays if enabled, otherwise Google Maps + TripAdvisor", status: duffelMode() === "not_configured" ? ("listings_only" as const) : ("stays_if_enabled" as const) },
   places: { provider: "Google Places", status: process.env.GOOGLE_MAPS_API_KEY ? "configured" : "not_configured" },
 });
 
@@ -63,8 +63,9 @@ export async function snapshot(uid: string, ref: string) {
     c.from("flight_offers").select("id, offer, labels, rank, selected, retrieved_at, expires_at").eq("session_id", s.id).order("rank").limit(40),
     c.from("booking_orders").select("status, provider_order_id, booking_reference, total_amount, currency, summary, created_at").eq("session_id", s.id).order("created_at", { ascending: false }),
   ]);
+  const { data: hotels } = await c.from("hotel_results").select("id, hotel, availability_checked, rank, selected, retrieved_at").eq("session_id", s.id).order("rank").limit(20);
   // Passenger details are shown only inside the pending approval, and never in the timeline.
   const approvals = (ap.data || []).map((a: any) => ({ ...a, action_snapshot: a.status === "pending" ? a.action_snapshot : { offer: a.action_snapshot?.offer } }));
   const { task_spec, ...session } = s;
-  return { session: { ...session, task_spec }, events: ev.data || [], approvals, offers: of.data || [], orders: or.data || [], providers: providerStatus() };
+  return { session: { ...session, task_spec }, events: ev.data || [], approvals, offers: of.data || [], hotels: hotels || [], orders: or.data || [], providers: providerStatus() };
 }

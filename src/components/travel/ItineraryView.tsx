@@ -1,4 +1,5 @@
 "use client";
+import { BookTripPanel } from "./BookTripPanel";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Pencil, Trash2, CalendarCheck, Sun, Moon, Sunrise, BedDouble, Plane, HandHeart, Lightbulb, Wallet, Star, CloudSun, ExternalLink, Loader2 } from "lucide-react";
@@ -66,6 +67,7 @@ export function ItineraryView({ trip, who, onEdit, onDelete, replanning }: { tri
           </div>
         </div>
       </header>
+      <BookTripPanel trip={trip} />
 
       {replanning && <p className="text-sm text-muted inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" />Updating your itinerary for the new dates…</p>}
 
