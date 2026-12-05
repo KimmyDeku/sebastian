@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The live-browser driver runs on the server only and must not be bundled.
+  experimental: { serverComponentsExternalPackages: ["playwright-core"] },
   eslint: { ignoreDuringBuilds: true },
   // Browsers keep Sebastian's own images, logos, icons and video for a week (and refresh them quietly after).
   async headers() {

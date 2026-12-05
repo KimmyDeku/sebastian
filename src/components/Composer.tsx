@@ -5,6 +5,7 @@ import { cx } from "@/lib/util";
 import type { Attachment } from "@/lib/pending";
 import { toast } from "./ui/Toast";
 import { useVoiceAgent } from "./voice/VoiceAgent";
+import { useShuffledExample } from "@/lib/examples";
 
 export async function readAttachment(f: File): Promise<Attachment | null> {
   if (f.size > 5 * 1024 * 1024) { toast.error("That file is larger than 5 MB. Please choose a smaller one."); return null; }
@@ -17,15 +18,19 @@ export async function readAttachment(f: File): Promise<Attachment | null> {
   return null;
 }
 
-export function Composer({ onSend, busy, autoFocus, children, placeholder = "Ask Sebastian anything…", large }: {
+export function Composer({ onSend, busy, autoFocus, children, placeholder = "Ask Sebastian anything…", large, shuffle }: {
   onSend: (text: string, att: Attachment | null) => void; busy?: boolean; autoFocus?: boolean; children?: React.ReactNode; placeholder?: string; large?: boolean;
+  /** Cycle through examples of what Sebastian can do while the box is empty. */
+  shuffle?: boolean;
 }) {
   const [text, setText] = useState("");
   const [att, setAtt] = useState<Attachment | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
-  const [ph, setPh] = useState(placeholder);
+  const [basePh, setPh] = useState(placeholder);
   useEffect(() => { const f = () => setPh(window.innerWidth < 480 ? "Ask Sebastian…" : placeholder); f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, [placeholder]);
+  const example = useShuffledExample(!shuffle || !!text || busy === true, basePh);
+  const ph = shuffle ? example : basePh;
 
   const send = () => {
     const t = text.trim();
@@ -53,7 +58,7 @@ export function Composer({ onSend, busy, autoFocus, children, placeholder = "Ask
         <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.csv,.json" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setAtt(await readAttachment(f)); e.target.value = ""; }} />
         <span className="w-px h-6 bg-line shrink-0 hidden sm:block" aria-hidden />
         <label className="sr-only" htmlFor="composer">Message Sebastian</label>
-        <textarea id="composer" ref={ta} rows={1} autoFocus={autoFocus} value={text} placeholder={ph}
+        <textarea id="composer" ref={ta} rows={1} autoFocus={autoFocus} value={text} placeholder={ph} aria-describedby={shuffle ? "composer-hint" : undefined}
           onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
           className="flex-1 min-w-0 resize-none bg-transparent outline-none focus-visible:outline-none placeholder:text-muted-soft py-1.5 text-base md:text-[15px]" />
@@ -66,6 +71,7 @@ export function Composer({ onSend, busy, autoFocus, children, placeholder = "Ask
           <ArrowUp className="w-[18px] h-[18px]" strokeWidth={2} />
         </button>
       </div>
+      {shuffle && <span id="composer-hint" className="sr-only">Ask Sebastian to do something, for example to book a flight, find a recipe or add something to your calendar.</span>}
       {children}
     </div>
   );

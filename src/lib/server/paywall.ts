@@ -12,7 +12,7 @@
 import { db } from "./push";
 import { userFromRequest } from "./notify";
 
-export type Feature = "recipes" | "booking" | "travel" | "discover" | "finance" | "fashion" | "chat" | "chat_conversation";
+export type Feature = "recipes" | "booking" | "travel" | "discover" | "finance" | "fashion" | "chat" | "chat_conversation" | "sessions";
 export type Access = { userId: string; email: string; tier: "admin" | "premium" | "free"; validUntil: string | null; planId: string | null };
 
 const ADMINS = () => [process.env.ADMIN_EMAIL, ...(process.env.ADMIN_EMAILS || "").split(","), "kimberlyrmunyoro@gmail.com"].map((e) => String(e || "").trim().toLowerCase()).filter(Boolean);

@@ -6,7 +6,7 @@ export class ConciergeError extends Error { constructor(msg: string, public stat
 const c = () => db();
 const now = () => new Date().toISOString();
 
-export async function createSession(uid: string, service: "booking" | "discover" | "scheduling", title: string, summary: string, spec: any) {
+export async function createSession(uid: string, service: "booking" | "discover" | "scheduling" | "browse", title: string, summary: string, spec: any) {
   const { data, error } = await c().from("concierge_sessions").insert({ public_session_ref: newRef(), user_id: uid, service_type: service, task_title: title, task_summary: summary, task_spec: spec, state: "created", current_step: "start" }).select("*").single();
   if (error) throw new ConciergeError(error.message, 500, "db");
   return data;

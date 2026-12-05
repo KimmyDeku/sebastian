@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Volume2, Square, RotateCcw } from "lucide-react";
+import { ArrowRight, Volume2, Square, RotateCcw, MonitorPlay } from "lucide-react";
 import { Composer } from "@/components/Composer";
 import { SebastianMark, type MarkState } from "@/components/SebastianMark";
 import { Markdown } from "@/components/Markdown";
@@ -17,6 +17,8 @@ import { pendingAttachment, setPendingAttachment, type Attachment } from "@/lib/
 import { useSpeaker } from "@/lib/voice";
 import type { Msg } from "@/lib/types";
 import { Breadcrumbs } from "@/components/ui/Page";
+import { SessionWindow, type SessionNote } from "@/components/concierge/SessionWindow";
+import { wantsSession } from "@/lib/sessionIntent";
 
 const STARTERS = ["Find a quiet café nearby", "I'm going to Cape Town for five days in December. I like food, beaches and museums, budget $1,000.", "Remind me to call my mother tomorrow at 6pm", "What should I cook for a lazy Sunday for four?"];
 
@@ -32,6 +34,8 @@ function ChatInner() {
   const endRef = useRef<HTMLDivElement>(null);
   const { speak, cancel, speaking } = useSpeaker();
   const sentPending = useRef(false);
+  const [sessionRef, setSessionRef] = useState<string | null>(null); // the live session shown beside the chat
+  const [sessionMin, setSessionMin] = useState(false);
 
   useEffect(() => { if (sp.get("new")) { setChatId(null); router.replace("/chat"); } else setChatId(sp.get("id")); }, [sp, router]);
   const chat = d.chats.find((c) => c.id === chatId) || null;
@@ -40,7 +44,33 @@ function ChatInner() {
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, busy]);
   useEffect(() => setMark(speaking ? "speaking" : busy ? "thinking" : "idle"), [speaking, busy]);
 
+  /** Things to do (book, find, add to calendar…) run in a live browser session the user can watch. */
+  const startSession = useCallback(async (cid: string, history: Msg[], goal: string): Promise<boolean> => {
+    setBusy(true);
+    const profile = { name: acc ? `${acc.firstName} ${acc.surname}`.trim() : undefined, email: acc?.email, phone: acc?.phone, timezone: acc?.timezone };
+    const r = await api<{ ref: string }>("/api/concierge/agent", { goal, profile });
+    if (r.ok && r.ref) {
+      setSessionRef(r.ref); setSessionMin(false);
+      actions.pushMsg(cid, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), session: r.ref,
+        content: `On it, ${formOfAddress(acc, d.prefs)}. I've opened a live session so you can watch me work. I'll ask if I need anything, and nothing gets booked, sent or paid without your approval.` });
+      setBusy(false);
+      return true;
+    }
+    setBusy(false);
+    if ((r as any).code === "paywall") return true; // the paywall window is already showing
+    return false; // not connected or failed: answer normally instead
+  }, [acc, d.prefs]);
+
+  const onNote = useCallback((n: SessionNote) => {
+    if (!chatId || !sessionRef) return;
+    const prefix = n.kind === "approval" ? "" : n.kind === "question" ? "A quick question: " : n.kind === "human" ? "Your turn: " : "";
+    actions.pushMsg(chatId, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), session: sessionRef, content: prefix + n.text });
+    if (n.kind !== "done" && n.kind !== "stopped") setSessionMin(false);
+  }, [chatId, sessionRef]);
+
   const ask = useCallback(async (cid: string, history: Msg[], att: Attachment | null) => {
+    const last = history[history.length - 1];
+    if (!att && last?.role === "user" && wantsSession(last.content) && await startSession(cid, history, last.content)) return;
     setBusy(true);
     const now = new Date();
     const context = {
@@ -78,7 +108,7 @@ function ChatInner() {
     }
     actions.pushMsg(cid, msg);
     setBusy(false);
-  }, [acc, d, speak]);
+  }, [acc, d, speak, startSession]);
 
   // Message handed over from the home composer
   useEffect(() => {
@@ -111,7 +141,8 @@ function ChatInner() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto w-full px-5 md:px-8 pt-6 lg:pt-10 flex flex-col min-h-[calc(100vh-4rem)]">
+    <div className={`mx-auto w-full px-5 md:px-8 pt-6 lg:pt-10 ${sessionRef && !sessionMin ? "max-w-[1400px] lg:flex lg:gap-6 lg:items-start" : "max-w-3xl"}`}>
+    <div className={`w-full flex flex-col min-h-[calc(100vh-4rem)] ${sessionRef && !sessionMin ? "lg:max-w-[520px] lg:shrink-0" : ""}`}>
       <div className="mb-6"><Breadcrumbs items={[{ label: "Home", href: "/" }, { label: chat?.title || "New chat" }]} /></div>
       <div className="flex-1 space-y-6 pb-6" aria-live="polite">
         {msgs.length === 0 && (
@@ -136,6 +167,9 @@ function ChatInner() {
             <div className="flex-1 min-w-0">
               <div className={`rounded-3xl rounded-tl-lg px-5 py-4 text-[15px] leading-relaxed border ${m.error ? "bg-[#FBF5EA] border-[#EBD7AE]" : "bg-paper border-line"}`}>
                 <Markdown text={m.content} />
+                {m.session && (
+                  <button onClick={() => { setSessionRef(m.session!); setSessionMin(false); }} className="mt-3 inline-flex items-center gap-2 h-9 px-4 rounded-pill border border-gold/60 text-[13px] hover:bg-cream"><MonitorPlay className="w-4 h-4 text-gold" aria-hidden />Show session</button>
+                )}
                 {m.actions && (
                   <div className="mt-4 flex flex-wrap gap-2">
                     {m.actions.map((a) => (
@@ -154,7 +188,7 @@ function ChatInner() {
           </div>
         ))}
         {busy && (
-          <div className="flex gap-3 items-center"><SebastianMark size={34} state="thinking" /><span className="text-sm text-muted italic font-serif">Sebastian is considering…</span></div>
+          <div className="flex gap-3 items-center" role="status"><SebastianMark size={34} state="thinking" /><span className="text-[15px] text-muted font-serif italic">Reading<span className="inline-block w-5 text-left animate-pulse">…</span></span></div>
         )}
         <div ref={endRef} />
       </div>
@@ -164,8 +198,21 @@ function ChatInner() {
             <p className="text-[13.5px] flex-1 min-w-[200px]">This conversation is full. Start a new chat to keep going.</p>
             <button onClick={() => { setFull(null); setChatId(null as any); router.push("/chat"); }} className="h-10 px-5 rounded-pill bg-ink text-white text-[14px]">Start a new chat</button>
           </div>
-        ) : <Composer onSend={send} busy={busy} autoFocus />}
+        ) : (
+          <>
+            {sessionRef && sessionMin && (
+              <button onClick={() => setSessionMin(false)} className="mb-2 w-full flex items-center gap-2 h-11 px-4 rounded-pill border border-gold/60 bg-paper text-[13px] hover:bg-cream"><MonitorPlay className="w-4 h-4 text-gold" aria-hidden /><span className="flex-1 text-left">Live session in progress</span><span className="text-gold">Show</span></button>
+            )}
+            <Composer onSend={send} busy={busy} autoFocus shuffle />
+          </>
+        )}
       </div>
+    </div>
+    {sessionRef && !sessionMin && (
+      <div className="fixed inset-0 z-[70] bg-canvas overflow-y-auto p-3 pb-10 lg:static lg:z-auto lg:bg-transparent lg:p-0 lg:flex-1 lg:min-w-0 lg:sticky lg:top-6">
+        <SessionWindow key={sessionRef} sref={sessionRef} onNote={onNote} onMinimise={() => setSessionMin(true)} onClose={() => setSessionRef(null)} />
+      </div>
+    )}
     </div>
   );
 }

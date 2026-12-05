@@ -4,6 +4,8 @@ import { RUNNING } from "../engine";
 import { duffelMode } from "../duffel";
 import { ownedSession, claim, release, transition, patchSession, addEvent, ConciergeError } from "./store";
 import { bookingStep } from "./booking";
+import { browseStep, browseClose, browseTakeover, browseHandBack } from "../browser/agent";
+import { runtimeKind } from "../browser/runtime";
 
 export const providerStatus = () => ({
   flights: { provider: "Duffel", status: duffelMode() },
@@ -22,6 +24,7 @@ export async function advance(uid: string, ref: string) {
   try {
     s = claimed;
     if (s.service_type === "booking") s = await bookingStep(s);
+    if (s.service_type === "browse") { s = await browseStep(s); if (["completed", "cancelled", "failed"].includes(s.state)) await browseClose(s); }
   } catch (e: any) {
     const fresh = await ownedSession(uid, ref);
     await addEvent(fresh, { event_type: "error", actor_type: "system", result_status: "failed", result_summary: e instanceof ConciergeError ? e.message : `Something went wrong: ${e?.message || e}. Nothing further was done.` });
@@ -30,8 +33,12 @@ export async function advance(uid: string, ref: string) {
   return ownedSession(uid, ref);
 }
 
-export async function control(uid: string, ref: string, action: "pause" | "resume" | "stop" | "finish") {
+export async function control(uid: string, ref: string, action: "pause" | "resume" | "stop" | "finish" | "takeover" | "handback") {
   const s = await ownedSession(uid, ref);
+  if (action === "takeover" || action === "handback") {
+    if (s.service_type !== "browse" || ["completed", "cancelled", "failed"].includes(s.state)) throw new ConciergeError("There's no live browser to control.", 409, "bad_state");
+    return action === "takeover" ? browseTakeover(s) : browseHandBack(s);
+  }
   if (action === "pause") {
     if (s.paused_at) return s;
     await addEvent(s, { event_type: "instruction", actor_type: "user", result_status: "completed", result_summary: "You paused the session. No new steps will start." });
@@ -47,7 +54,9 @@ export async function control(uid: string, ref: string, action: "pause" | "resum
     await db().from("concierge_approvals").update({ status: "invalidated", decided_at: new Date().toISOString(), decision_reason: "Session stopped" }).eq("session_id", s.id).eq("status", "pending");
     const { data: confirmed } = await db().from("booking_orders").select("booking_reference").eq("session_id", s.id).eq("status", "booking_confirmed").limit(1);
     await addEvent(s, { event_type: "instruction", actor_type: "user", result_status: "completed", result_summary: confirmed?.length ? `You stopped the session. Booking ${confirmed[0].booking_reference} was already confirmed and isn't cancelled by stopping.` : "You stopped the session. Nothing further will be done; nothing was booked." });
-    return transition(s, "cancelled");
+    const stopped = await transition(s, "cancelled");
+    if (s.service_type === "browse") await browseClose(s);
+    return stopped;
   }
   if (s.state !== "awaiting_selection") throw new ConciergeError("You can finish once the comparison is ready.", 409, "bad_state");
   return transition(s, "research_completed", { service_status: "research_completed" }, "Finished without booking. No order or payment was made.");
@@ -67,5 +76,14 @@ export async function snapshot(uid: string, ref: string) {
   // Passenger details are shown only inside the pending approval, and never in the timeline.
   const approvals = (ap.data || []).map((a: any) => ({ ...a, action_snapshot: a.status === "pending" ? a.action_snapshot : { offer: a.action_snapshot?.offer } }));
   const { task_spec, ...session } = s;
-  return { session: { ...session, task_spec }, events: ev.data || [], approvals, offers: of.data || [], hotels: hotels || [], orders: or.data || [], providers: providerStatus() };
+  // Browser sessions: what the live view needs (never the browser's credentials).
+  let browser: any = null;
+  if (s.service_type === "browse") {
+    const { data: f } = await c.from("concierge_frames").select("updated_at, url").eq("session_id", s.id).maybeSingle();
+    const r = s.result || {};
+    browser = { provider: r.browser?.provider || null, live_url: r.browser?.provider === "browserbase" ? r.browser?.live_url || null : null, frame_at: f?.updated_at || null, url: f?.url || null,
+      question: s.state === "awaiting_clarification" ? r.question || null : null, user_control: !!r.user_control, human: r.human || null, final: r.final || null, steps: r.steps || 0 };
+    delete (session as any).result;
+  }
+  return { session: { ...session, task_spec: s.service_type === "browse" ? { goal: task_spec?.goal } : task_spec }, events: ev.data || [], approvals, offers: of.data || [], hotels: hotels || [], orders: or.data || [], providers: { ...providerStatus(), browser: runtimeKind() }, browser };
 }

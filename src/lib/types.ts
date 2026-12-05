@@ -30,7 +30,7 @@ export interface Prefs {
 }
 
 export interface ChatAction { label: string; href: string }
-export interface Msg { id: string; role: "user" | "assistant"; content: string; at: string; actions?: ChatAction[]; error?: boolean }
+export interface Msg { id: string; role: "user" | "assistant"; content: string; at: string; actions?: ChatAction[]; error?: boolean; session?: string }
 export interface Chat { id: string; title: string; updatedAt: string; messages: Msg[] }
 
 export interface Recipe {

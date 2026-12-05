@@ -31,7 +31,6 @@ import { ClashDialog } from "../schedule/ClashDialog";
 import { BriefingPrompt } from "../briefing/BriefingPrompt";
 import { briefingJob } from "@/lib/briefing";
 import { syncEmailJobs } from "@/lib/emailNotify";
-import { TaskDock } from "../agent/TaskDock";
 import { AgentEngine } from "../agent/AgentEngine";
 import { routineJobs } from "@/lib/routines";
 import { recJob } from "@/lib/recommend";
@@ -156,7 +155,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <ClashDialog />
       <BriefingPrompt />
       <AgentEngine />
-      <TaskDock />
       <VoiceLauncher />
       <VoiceAgent />
       <OfflineWatcher />

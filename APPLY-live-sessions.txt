@@ -1,0 +1,12 @@
+Sebastian - live browser sessions + cleaner home/chat
+=====================================================
+Unzip over your project folder (it keeps the same folder layout), then follow the PowerShell steps in the chat.
+
+What changed
+- Sidebar: Your schedule, Calendar and Concierge removed. Floating Tasks button removed.
+- Home: feature cards and suite buttons removed. Greeting centred, chat box at the bottom.
+- Chat box placeholder shuffles through examples of what Sebastian can do.
+- "Do" requests (book, find, reserve, add to calendar...) show "Reading..." then open a live session window.
+  Sebastian drives a real browser: searches, types, clicks; asks questions; hands CAPTCHA/sign-in/payment to you;
+  and stops for your approval (showing everything he filled in) before any Book/Pay/Send/Reserve button.
+- New migration: supabase/migrations/20261206000000_browser_agent.sql

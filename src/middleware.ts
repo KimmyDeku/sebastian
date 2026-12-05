@@ -19,7 +19,7 @@ const cache = new Map<string, { email: string; created: number; until: number }>
  * data), paused accounts are stopped, and incidents are reported to the admin in the background.
  * Text the user didn't write (emails, documents) is defended by context isolation instead (see guard.ts).
  * ---------------------------------------------------------------------------------------------- */
-const GUARD_SKIP = [/^\/api\/(admin|billing|feedback|activity|plans|paywall|push|notify|images|places\/photo|calendar\/google|slack|security|download|waitlist|contact)\b/, /^\/api\/concierge\/sessions\/[^/]+\/(advance|control|approvals|select|select-hotel)\b/];
+const GUARD_SKIP = [/^\/api\/(admin|billing|feedback|activity|plans|paywall|push|notify|images|places\/photo|calendar\/google|slack|security|download|waitlist|contact)\b/, /^\/api\/concierge\/sessions\/[^/]+\/(advance|control|approvals|select|select-hotel|input|frame)\b/];
 const blocks = new Map<string, { until: number; checked: number }>();
 const subOf = (token: string) => { try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub as string; } catch { return null; } };
 /** When this user's AI features are paused until (0 if not). Read with the server key; cached for a minute. */

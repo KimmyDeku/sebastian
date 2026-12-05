@@ -20,7 +20,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const path = usePathname();
   const router = useRouter();
   const d = useData();
-  const count = useUpcomingCount();
   const [confirmOut, setConfirmOut] = useState(false);
   const active = (h: string) => (h === "/" ? path === "/" : path.startsWith(h));
 
@@ -39,7 +38,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <n.icon className={cx("w-5 h-5", active(n.href) ? "text-gold" : "text-ink")} strokeWidth={1.6} aria-hidden />
             <span className="flex-1">{n.label}</span>
             {n.badge === "recs" && newRecs && <span className="w-2.5 h-2.5 rounded-full bg-[#22A55B] ring-2 ring-paper" aria-label="New suggestions" title="Sebastian found new things for you" />}
-            {n.badge === "schedule" && count > 0 && <span className="min-w-6 h-6 px-2 rounded-full bg-gold text-white text-[11px] font-medium inline-flex items-center justify-center" aria-label={`${count} scheduled`}>{count}</span>}
           </Link>
         ))}
       </nav>
