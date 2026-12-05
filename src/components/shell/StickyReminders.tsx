@@ -31,7 +31,7 @@ export function StickyReminders() {
 
   return (
     <aside role="status" aria-label="Pending reminders"
-      className="fixed z-[55] right-4 top-20 lg:right-10 lg:top-24 w-[min(88vw,290px)] rotate-[0.8deg] rounded-md bg-[#FFF3C4] text-[#3B2F12] shadow-lift animate-fadeUp">
+      className="fixed z-[55] right-4 top-20 lg:right-10 lg:top-24 xl:right-[290px] w-[min(88vw,290px)] rotate-[0.8deg] rounded-md bg-[#FFF3C4] text-[#3B2F12] shadow-lift animate-fadeUp">
       <span aria-hidden className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-5 bg-[#F3E3A8]/80 rotate-[-2deg] rounded-sm" />
       <div className="p-4 pt-5">
         <div className="flex items-center justify-between">

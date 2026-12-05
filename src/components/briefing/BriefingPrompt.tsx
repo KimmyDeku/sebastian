@@ -18,7 +18,9 @@ export function BriefingPrompt() {
   const { speak, cancel, speaking } = useSpeaker();
   const [mode, setMode] = useState<"ask" | "ready" | null>(null);
   // Wait politely while another window is open (the welcome tour, What's new, a clash).
-  const whenFree = (fn: () => void) => { const go = () => (document.querySelector('[role="dialog"][aria-modal="true"]') ? setTimeout(go, 2000) : fn()); go(); };
+  // Never in the middle of a conversation or a live session: it waits until the user is elsewhere.
+  const busyNow = () => !!document.querySelector('[role="dialog"][aria-modal="true"]') || window.location.pathname.startsWith("/chat") || !!document.querySelector('section[aria-label^="Live session"]');
+  const whenFree = (fn: () => void) => { const go = () => (busyNow() ? setTimeout(go, 2000) : fn()); go(); };
 
   useEffect(() => {
     if (!acc || !d.prefs.onboarded || (d.prefs as any).whatsNew !== WHATS_NEW_VERSION || s.asked) return;

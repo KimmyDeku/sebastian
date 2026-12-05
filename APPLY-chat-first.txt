@@ -1,0 +1,4 @@
+Sebastian - chat-first, no sign-in walls, layout fixes
+======================================================
+Unzip over your project folder, then follow the PowerShell steps in the chat.
+One Supabase setting is needed: Authentication -> Sign In / Providers -> "Allow anonymous sign-ins" ON.

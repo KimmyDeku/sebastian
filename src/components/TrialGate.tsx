@@ -65,7 +65,7 @@ export function TrialGate() {
 
   if (left === null) return null;
   return (
-    <div className="fixed z-[45] top-3 left-1/2 -translate-x-1/2 lg:left-auto lg:right-[230px] lg:translate-x-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-pill bg-gold-soft/80 border border-cream-line text-[12px] text-ink shadow-soft" role="status">
+    <div className="fixed z-[45] top-3 left-1/2 -translate-x-1/2 lg:left-auto lg:right-[230px] xl:right-[300px] lg:translate-x-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-pill bg-gold-soft/80 border border-cream-line text-[12px] text-ink shadow-soft" role="status">
       <Hourglass className="w-3.5 h-3.5 text-gold" aria-hidden />Free trial · {left} day{left === 1 ? "" : "s"} left
     </div>
   );

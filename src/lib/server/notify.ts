@@ -15,7 +15,8 @@ export async function userFromRequest(req: Request): Promise<{ id: string; email
   if (!token) return null;
   try {
     const { data } = await db().auth.getUser(token);
-    return data?.user?.email ? { id: data.user.id, email: data.user.email } : null;
+    // Guest (anonymous) sessions count too: they have an id but no email.
+    return data?.user?.id ? { id: data.user.id, email: data.user.email || "" } : null;
   } catch { return null; }
 }
 

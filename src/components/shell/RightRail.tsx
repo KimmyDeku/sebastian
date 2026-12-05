@@ -42,7 +42,7 @@ export function RightRail() {
   const path = usePathname();
   const busy = useVoiceAgent((s) => s.open);
   return (
-    <aside className="hidden xl:flex w-[256px] shrink-0 flex-col gap-3 p-4 pl-0" aria-label="Sebastian and the time">
+    <aside className="hidden xl:flex w-[256px] shrink-0 flex-col gap-3 p-4 pl-0 overflow-y-auto no-scrollbar" aria-label="Sebastian and the time">
       <div className="glass rounded-2xl px-2 py-1.5 flex justify-end"><TopRight compact /></div>
       {path !== "/" && <section className="glass rounded-2xl p-4 flex flex-col items-center text-center" aria-label="Sebastian">
         <Mascot size={120} mood={busy ? "happy" : "idle"} label="Sebastian, your butler" />

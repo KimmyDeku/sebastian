@@ -98,6 +98,9 @@ export const actions = {
         .map((c) => (c.id === chatId ? { ...c, title: c.messages.length === 0 && m.role === "user" ? m.content.slice(0, 48) : c.title, messages: [...c.messages, m], updatedAt: new Date().toISOString() } : c))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     })),
+  /** Removes messages from a chat (used by Retry to clear the failed attempts). */
+  dropMsgs: (chatId: string, ids: string[]) =>
+    P()((d) => ({ ...d, chats: d.chats.map((c) => (c.id === chatId ? { ...c, messages: c.messages.filter((m) => !ids.includes(m.id)) } : c)) })),
   deleteChat: (id: string) => P()((d) => ({ ...d, chats: d.chats.filter((c) => c.id !== id) })),
 
   // cookbook

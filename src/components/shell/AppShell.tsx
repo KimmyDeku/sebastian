@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { Menu, PanelLeftClose } from "lucide-react";
+import { Menu } from "lucide-react";
 import { useUI } from "@/lib/ui";
 import { recordLinkOpens, recordSaves } from "@/lib/activity";
 import { refreshMemory } from "@/lib/memory";
@@ -17,6 +17,7 @@ import { Sidebar } from "./Sidebar";
 import { MobileTop, TopRight } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { RightRail } from "./RightRail";
+import { SignInAgain } from "./SignInAgain";
 import { OfflineWatcher, ReminderEngine } from "./Reminders";
 import { StickyReminders } from "./StickyReminders";
 import { BirthdayCelebration } from "./BirthdayCelebration";
@@ -128,19 +129,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:h-screen lg:p-3 bg-cream-deep dark:bg-black">
     <div className="silk relative min-h-screen lg:min-h-0 lg:h-full lg:rounded-[30px] lg:overflow-hidden flex lg:shadow-lift">
       <Sidebar />
+      {!sidebar && (
+        <div className="hidden lg:block p-4 pr-0">
+          <button onClick={() => setSidebar(true)} aria-label="Show menu" aria-expanded={false} className="w-10 h-10 rounded-xl glass inline-flex items-center justify-center"><Menu className="w-5 h-5" strokeWidth={1.6} /></button>
+        </div>
+      )}
       <div id="scroller" className="flex-1 min-w-0 flex flex-col lg:overflow-y-auto lg:h-full">
         <MobileTop />
-        <div className="hidden lg:flex xl:hidden items-center justify-between px-6 pt-4 relative z-30">
-          <button onClick={() => setSidebar(!sidebar)} aria-label={sidebar ? "Hide menu" : "Show menu"} aria-expanded={sidebar}
-            className="w-10 h-10 rounded-full glass inline-flex items-center justify-center">
-            {sidebar ? <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.6} /> : <Menu className="w-5 h-5" strokeWidth={1.6} />}
-          </button>
+        <div className="hidden lg:flex xl:hidden items-center justify-end px-6 pt-4 relative z-30">
           <TopRight />
         </div>
-        <button onClick={() => setSidebar(!sidebar)} aria-label={sidebar ? "Hide menu" : "Show menu"} aria-expanded={sidebar}
-          className="hidden xl:inline-flex absolute z-30 top-5 w-9 h-9 rounded-full glass items-center justify-center" style={{ left: sidebar ? 256 : 18 }}>
-          {sidebar ? <PanelLeftClose className="w-4 h-4" strokeWidth={1.6} /> : <Menu className="w-[18px] h-[18px]" strokeWidth={1.6} />}
-        </button>
         <main id="main" className="flex-1">{children}</main>
         <footer className="text-center text-[11px] text-muted px-6 pb-28 lg:pb-3 pt-1">
           Sebastian can make mistakes, so double-check important information. Confirm your details before any booking.
@@ -166,6 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <VoiceLauncher />
       <VoiceAgent />
       <OfflineWatcher />
+      <SignInAgain />
     </div>
   );
 }

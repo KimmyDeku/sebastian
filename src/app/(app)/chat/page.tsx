@@ -42,6 +42,8 @@ function ChatInner() {
   const [sessionMode, setSessionMode] = useState<SessionMode>("inline");
   const [stage, setStage] = useState<string[]>([]); // the trail while Sebastian reads and thinks
   const [menu, setMenu] = useState(false);
+  const brief = useRef<{ cid: string; goal: string; answers: string[] } | null>(null); // questions Sebastian asked before starting
+  const awaitingAnswer = useRef<string | null>(null); // a live session waiting for the user's answer
   const email = useEmail();
 
   useEffect(() => { if (sp.get("new")) { setChatId(null); router.replace("/chat"); } else setChatId(sp.get("id")); }, [sp, router]);
@@ -55,13 +57,13 @@ function ChatInner() {
   useEffect(() => setMark(speaking ? "speaking" : busy ? "thinking" : "idle"), [speaking, busy]);
 
   /** Things to do (book, find, add to calendar…) run in a live browser session the user can watch. */
-  const startSession = useCallback(async (cid: string, history: Msg[], goal: string): Promise<boolean> => {
+  const startSession = useCallback(async (cid: string, goal: string, say?: string): Promise<boolean> => {
     setBusy(true); setStage(["Read your message", "Opening a secure browser"]);
     const profile = { name: acc ? `${acc.firstName} ${acc.surname}`.trim() : undefined, email: acc?.email, phone: acc?.phone, timezone: acc?.timezone };
     const r = await api<{ ref: string }>("/api/concierge/agent", { goal, profile });
     if (r.ok && r.ref) {
       actions.pushMsg(cid, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), session: r.ref,
-        content: `On it, ${formOfAddress(acc, d.prefs)}. You can watch me in the browser below. I'll ask if I need anything, and nothing gets booked, sent or paid without your approval.` });
+        content: `${say || `On it, ${formOfAddress(acc, d.prefs)}.`} You can watch me in the browser below; I'll check with you before anything is booked, paid or sent.` });
       setSessionRef(r.ref); setSessionMode("inline");
       setBusy(false); setStage([]);
       return true;
@@ -75,8 +77,28 @@ function ChatInner() {
     if (!chatId || !sessionRef) return;
     const prefix = n.kind === "approval" ? "" : n.kind === "question" ? "A quick question: " : n.kind === "human" ? "Your turn: " : "";
     actions.pushMsg(chatId, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), session: sessionRef, content: prefix + n.text });
+    awaitingAnswer.current = n.kind === "question" ? sessionRef : null;
     if (n.kind !== "done" && n.kind !== "stopped") setSessionMode((m) => (m === "min" ? "inline" : m));
   }, [chatId, sessionRef]);
+
+  /** Before browsing: does Sebastian need to ask anything? Returns true if this message was handled here. */
+  const planTask = useCallback(async (cid: string, text: string, isAnswer: boolean): Promise<boolean> => {
+    setBusy(true); setStage(["Reading your message"]);
+    const b = isAnswer && brief.current?.cid === cid ? brief.current : { cid, goal: text, answers: [] as string[] };
+    if (isAnswer) b.answers.push(text);
+    const r = await api<{ ready: boolean; ask?: string; goal: string; say?: string }>("/api/concierge/brief", {
+      goal: b.goal, answers: b.answers, today: new Date().toISOString().slice(0, 10), timezone: acc?.timezone,
+    });
+    if (r.ok && !r.ready && r.ask) {
+      brief.current = b;
+      actions.pushMsg(cid, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), content: r.ask });
+      setBusy(false); setStage([]);
+      return true;
+    }
+    brief.current = null;
+    const goal = r.ok ? r.goal : [b.goal, ...b.answers].join(". ");
+    return startSession(cid, goal, r.ok ? r.say : undefined);
+  }, [acc, startSession]);
 
   const ask = useCallback(async (cid: string, history: Msg[], att: Attachment | null) => {
     const last = history[history.length - 1];
@@ -85,7 +107,20 @@ function ChatInner() {
     if (need && !history.some((m) => m.connect === need) && !(await isConnected(need, email))) {
       actions.pushMsg(cid, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), connect: need, content: CONNECT_COPY[need](formOfAddress(acc, d.prefs)) });
     }
-    if (!att && last?.role === "user" && wantsSession(last.content) && await startSession(cid, history, last.content)) return;
+    if (!att && last?.role === "user") {
+      // 1) The live browser asked a question: this message is the answer.
+      const waiting = awaitingAnswer.current;
+      if (waiting) {
+        awaitingAnswer.current = null;
+        setBusy(true); setStage(["Passing your answer to the browser"]);
+        const r = await api<any>(`/api/concierge/sessions/${waiting}/answer`, { answer: last.content });
+        setBusy(false); setStage([]);
+        if (r.ok) { setSessionRef(waiting); setSessionMode((m) => (m === "min" ? "inline" : m)); return; }
+      }
+      // 2) Answers to the questions Sebastian asked before starting, or 3) a new task to do.
+      if (brief.current?.cid === cid && await planTask(cid, last.content, true)) return;
+      if (wantsSession(last.content) && await planTask(cid, last.content, false)) return;
+    }
     setBusy(true); setStage(["Reading your message"]);
     const think = setTimeout(() => setStage(["Read your message", "Thinking it through"]), 900);
     const now = new Date();
@@ -110,6 +145,11 @@ function ChatInner() {
         : (r as any).resets_at
           ? `Thank you for chatting with me today. You've used today's ${(r as any).usage?.limit || 25} free messages. Please come back after ${comeBackAt((r as any).resets_at)}, or switch to Premium to keep talking now.`
           : (r as any).error || "You've used your free messages for today. Unlock Sebastian Premium to keep chatting." } as Msg;
+    } else if ((r as any).code === "signin" || (r as any).code === "sign_in_required") {
+      // Only reached if the sign-in couldn't be renewed in the background and guest sessions are switched off.
+      msg = { id: uid("m_"), role: "assistant", error: true, at: new Date().toISOString(),
+        content: "I couldn't connect to my services from this device just now. Press Retry and I'll try again.",
+        actions: [{ label: "Reconnect my account", href: `/login?next=${encodeURIComponent(`/chat?id=${cid}`)}` }] };
     } else {
       const last = history[history.length - 1]?.content || "";
       const guess = localIntent(last);
@@ -125,7 +165,7 @@ function ChatInner() {
     clearTimeout(think);
     actions.pushMsg(cid, msg);
     setBusy(false); setStage([]);
-  }, [acc, d, speak, startSession, email]);
+  }, [acc, d, speak, planTask, email]);
 
   // Message handed over from the home composer
   useEffect(() => {
@@ -151,11 +191,17 @@ function ChatInner() {
     else { actions.pushMsg(cid, m); ask(cid, [...msgs, m], att); }
   };
 
+  /** Retry: clear the failed replies at the end of the chat, then ask again (no pile of repeated errors). */
   const retry = () => {
-    if (!chat) return;
-    const hist = chat.messages.filter((m) => !m.error);
-    if (hist[hist.length - 1]?.role === "user") ask(chat.id, hist, null);
+    if (!chat || busy) return;
+    const failed: string[] = [];
+    for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "assistant" && chat.messages[i].error; i--) failed.push(chat.messages[i].id);
+    const hist = chat.messages.filter((m) => !failed.includes(m.id) && !m.error);
+    if (hist[hist.length - 1]?.role !== "user") return;
+    actions.dropMsgs(chat.id, failed);
+    ask(chat.id, hist, null);
   };
+  const lastFailed = msgs.length > 0 && msgs[msgs.length - 1].error ? msgs[msgs.length - 1].id : null;
 
   const share = async () => {
     if (!chat) return;
@@ -233,7 +279,7 @@ function ChatInner() {
                 <button onClick={() => (speaking ? cancel() : speak(m.content, d.prefs.voiceName))} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream/70">
                   {speaking ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}{speaking ? "Stop" : "Read aloud"}
                 </button>
-                {m.error && <button onClick={retry} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream/70"><RotateCcw className="w-3.5 h-3.5" />Retry</button>}
+                {m.error && m.id === lastFailed && <button onClick={retry} disabled={busy} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream/70"><RotateCcw className="w-3.5 h-3.5" />Retry</button>}
               </div>
             </div>
           </div>
@@ -257,7 +303,10 @@ function ChatInner() {
         <div ref={endRef} />
       </div>
 
-      <div className="sticky bottom-16 lg:bottom-0 pb-3 pt-3 -mx-2 px-2 bg-gradient-to-t from-[#EEE3D4] via-[#EEE3D4]/90 to-transparent dark:from-[#1C1A17] dark:via-[#1C1A17]/90">
+      <div className="sticky bottom-16 lg:bottom-0 pb-3 pt-3">
+        {/* Soft blur behind the chat box, so the conversation fades out under it instead of showing through */}
+        <div aria-hidden className="pointer-events-none absolute -inset-x-4 -top-4 bottom-0 backdrop-blur-md [mask-image:linear-gradient(to_top,black_55%,transparent)]" />
+        <div className="relative">
         {full && full === chatId ? (
           <div className="glass rounded-2xl p-4 flex flex-wrap items-center gap-3" role="status">
             <p className="text-[13.5px] flex-1 min-w-[200px]">This conversation is full. Start a new chat to keep going.</p>
@@ -266,6 +315,7 @@ function ChatInner() {
         ) : (
           <Composer onSend={send} busy={busy} autoFocus shuffle />
         )}
+        </div>
       </div>
     </div>
   );

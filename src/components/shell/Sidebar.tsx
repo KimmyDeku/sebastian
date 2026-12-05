@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Plus, LogOut, Trash2, ArrowUpRight } from "lucide-react";
+import { Plus, LogOut, Trash2, ArrowUpRight, PanelLeftClose } from "lucide-react";
 import { PLAN_NAMES } from "@/lib/billing";
 import { SebastianMark } from "../SebastianMark";
 import { PRIMARY, SUITES } from "./nav";
@@ -32,9 +32,12 @@ export function SidebarContent({ onNavigate, floating = false }: { onNavigate?: 
     <div className="flex flex-col gap-3 h-full min-h-0">
       {/* Logo and new chat */}
       <div className={cx(card, "p-3")}>
-        <Link href="/" onClick={onNavigate} aria-label="Sebastian home" className="flex items-center gap-2.5 px-1">
-          <SebastianMark size={30} /><span className="font-serif text-[1.35rem] leading-none tracking-tight">Sebastian</span>
-        </Link>
+        <div className="flex items-center gap-1">
+          <Link href="/" onClick={onNavigate} aria-label="Sebastian home" className="flex-1 min-w-0 flex items-center gap-2.5 px-1">
+            <SebastianMark size={30} /><span className="font-serif text-[1.35rem] leading-none tracking-tight">Sebastian</span>
+          </Link>
+          {floating && <button onClick={() => useUI.getState().setSidebar(false)} aria-label="Hide menu" title="Hide menu" className="w-8 h-8 rounded-lg hover:bg-cream inline-flex items-center justify-center text-muted"><PanelLeftClose className="w-4 h-4" strokeWidth={1.6} /></button>}
+        </div>
         <button onClick={() => { onNavigate?.(); router.push("/chat?new=1"); }} className="mt-3 h-10 w-full rounded-xl bg-gold text-white inline-flex items-center justify-center gap-2 text-[13.5px] hover:bg-gold-deep shadow-soft">
           <Plus className="w-4 h-4" aria-hidden /> New chat
         </button>
@@ -44,7 +47,7 @@ export function SidebarContent({ onNavigate, floating = false }: { onNavigate?: 
       <nav aria-label="Main" className={cx(card, "p-2")}>
         {PRIMARY.map((n) => (
           <Link key={n.href + n.label} href={n.href} onClick={onNavigate} aria-current={active(n.href) ? "page" : undefined}
-            className={cx("flex items-center gap-3 h-10 px-3 rounded-xl text-[13.5px] transition-colors", active(n.href) ? "bg-cream text-ink font-normal" : "text-ink hover:bg-cream/60")}>
+            className={cx("flex items-center gap-3 h-10 [@media(max-height:820px)]:h-9 px-3 rounded-xl text-[13.5px] transition-colors", active(n.href) ? "bg-cream text-ink font-normal" : "text-ink hover:bg-cream/60")}>
             <n.icon className={cx("w-[18px] h-[18px]", active(n.href) ? "text-gold" : "text-ink")} strokeWidth={1.6} aria-hidden />
             <span className="flex-1">{n.label}</span>
             {n.badge === "recs" && newRecs && <span className="w-2 h-2 rounded-full bg-[#22A55B]" aria-label="New suggestions" title="Sebastian found new things for you" />}
@@ -54,7 +57,7 @@ export function SidebarContent({ onNavigate, floating = false }: { onNavigate?: 
         <div className="grid grid-cols-3 gap-1 px-1 pb-1">
           {SUITES.filter((s) => !["news", "schedule"].includes(s.key)).map((s) => (
             <Link key={s.key} href={s.href} onClick={onNavigate} aria-current={active(s.href) ? "page" : undefined} title={s.label}
-              className={cx("flex flex-col items-center justify-center gap-1 h-14 rounded-xl text-[11px]", active(s.href) ? "bg-cream" : "hover:bg-cream/60")}>
+              className={cx("flex flex-col items-center justify-center gap-1 h-14 [@media(max-height:820px)]:h-12 rounded-xl text-[11px]", active(s.href) ? "bg-cream" : "hover:bg-cream/60")}>
               <s.icon className="w-4 h-4 text-gold" strokeWidth={1.6} aria-hidden />{(s as any).short || s.label}
             </Link>
           ))}
@@ -62,7 +65,7 @@ export function SidebarContent({ onNavigate, floating = false }: { onNavigate?: 
       </nav>
 
       {/* Recent chats */}
-      <div className={cx(card, "p-2 flex-1 min-h-[120px] overflow-y-auto no-scrollbar")}>
+      <div className={cx(card, "p-2 flex-1 min-h-[104px] [@media(max-height:820px)]:min-h-[72px] overflow-y-auto no-scrollbar")}>
         <div className="flex items-center justify-between px-2 pt-1 pb-1"><p className="text-[11px] uppercase tracking-[.14em] text-muted">Recent chats</p><Link href="/history?tab=chats" onClick={onNavigate} className="text-[11.5px] text-muted hover:text-ink underline underline-offset-2">History</Link></div>
         {chats.length === 0 && <p className="px-2 py-2 text-[12.5px] text-muted-soft">Your conversations will appear here.</p>}
         <ul>
@@ -87,10 +90,10 @@ export function SidebarContent({ onNavigate, floating = false }: { onNavigate?: 
 
       {/* Plan */}
       {plan === "silver" ? (
-        <div className="rounded-2xl p-4 text-white shadow-soft" style={{ background: "linear-gradient(150deg,#C9944B,#94662A)" }}>
-          <p className="font-serif text-[1.2rem] leading-tight">Sebastian Premium</p>
-          <p className="text-[12px] text-white/85 mt-1">More messages, more live sessions, and every suite unlocked.</p>
-          <Link href="/settings#package" onClick={onNavigate} className="mt-3 inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-ink text-white text-[12.5px] hover:bg-ink-soft">Upgrade now<ArrowUpRight className="w-3.5 h-3.5" aria-hidden /></Link>
+        <div className="rounded-2xl p-4 [@media(max-height:820px)]:p-3 [@media(max-height:820px)]:flex [@media(max-height:820px)]:items-center [@media(max-height:820px)]:gap-2 text-white shadow-soft shrink-0" style={{ background: "linear-gradient(150deg,#C9944B,#94662A)" }}>
+          <p className="font-serif text-[1.2rem] [@media(max-height:820px)]:text-[1.05rem] leading-tight [@media(max-height:820px)]:flex-1">Sebastian Premium</p>
+          <p className="text-[12px] text-white/85 mt-1 [@media(max-height:820px)]:hidden">More messages, more live sessions, and every suite unlocked.</p>
+          <Link href="/settings#package" onClick={onNavigate} className="mt-3 [@media(max-height:820px)]:mt-0 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 h-9 px-4 [@media(max-height:820px)]:px-3 rounded-xl bg-ink text-white text-[12.5px] hover:bg-ink-soft">Upgrade now<ArrowUpRight className="w-3.5 h-3.5" aria-hidden /></Link>
         </div>
       ) : (
         <div className={cx(card, "p-3 text-[12.5px] flex items-center gap-2")}><span className="w-2 h-2 rounded-full bg-gold" aria-hidden />{PLAN_NAMES[plan] || plan} member</div>
@@ -106,7 +109,7 @@ export function Sidebar() {
   const open = useUI((s) => s.sidebar);
   if (!open) return null;
   return (
-    <aside className="hidden lg:flex w-[232px] shrink-0 p-4 pr-0 flex-col min-h-0">
+    <aside className="hidden lg:flex w-[232px] shrink-0 p-4 pr-0 flex-col min-h-0 overflow-y-auto no-scrollbar">
       <SidebarContent floating />
     </aside>
   );

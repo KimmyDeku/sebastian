@@ -55,3 +55,7 @@ describe("asking to connect an app", () => {
     expect(needsConnection("Find a chicken curry recipe")).toBeNull();
   });
 });
+describe("anything to get done opens the browser", () => {
+  for (const t of ["buy shoes on amazon", "Plan a trip to Tokyo", "I need a plumber in Borrowdale", "Can you find me a birthday gift for my sister", "Order 3 bottles of Ceres apple juice"]) it(`browser: ${t}`, () => expect(wantsSession(t)).toBe(true));
+  for (const t of ["Write a poem about rain", "Explain how interest rates work", "Thanks Sebastian", "Draft an email to my landlord"]) it(`reply: ${t}`, () => expect(wantsSession(t)).toBe(false));
+});

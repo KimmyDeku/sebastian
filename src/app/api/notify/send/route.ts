@@ -16,6 +16,7 @@ export async function POST(req: Request) {
   if ((count || 0) >= 40) return Response.json({ ok: false, error: "Daily email limit reached." }, { status: 429 });
   const { data: exists } = await c.from("notify_jobs").select("id").eq("user_id", user.id).eq("id", id).maybeSingle();
   if (exists) return Response.json({ ok: true, duplicate: true });
+  if (!user.email) return Response.json({ ok: false, code: "no_email", error: "This device is in a guest session, so there's no email address to send to." }, { status: 400 });
   const r = await sendNotifyEmail(user.email, subject, body);
   if (!r.ok) return Response.json({ ok: false, error: r.error || "The email couldn't be sent." }, { status: 502 });
   // A full email can replace a shorter one that was scheduled (for example, the daily briefing).

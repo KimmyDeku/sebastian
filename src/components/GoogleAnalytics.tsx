@@ -23,7 +23,7 @@ export function GoogleAnalytics() {
   useEffect(() => { if (path) track("module_view", { module: path.startsWith("/welcome") ? "landing" : path.startsWith("/login") ? "login" : path.startsWith("/signup") ? "signup" : sectionOf(path) }); }, [path]);
   if (!GA_ID || !ask) return null;
   return (
-    <div role="dialog" aria-label="Analytics cookies" className="fixed z-[70] inset-x-3 bottom-3 lg:left-auto lg:right-6 lg:bottom-6 lg:w-[420px] rounded-2xl bg-paper border border-line shadow-lift p-4">
+    <div role="dialog" aria-label="Analytics cookies" className="fixed z-[70] inset-x-3 bottom-3 lg:left-auto lg:right-6 lg:bottom-6 xl:right-[290px] lg:w-[420px] rounded-2xl bg-paper border border-line shadow-lift p-4">
       <p className="text-[13.5px] font-medium inline-flex items-center gap-2"><BarChart3 className="w-4 h-4 text-gold" aria-hidden />Help us improve Sebastian</p>
       <p className="text-[12.5px] text-muted mt-1.5 leading-relaxed">Sebastian is new, and your visit helps shape it. May we use analytics cookies to see which features people find most useful? We never share your name, email or anything you type. <Link href="/privacy#cookies" className="underline">Privacy policy</Link></p>
       <div className="flex gap-2 mt-3 justify-end">
