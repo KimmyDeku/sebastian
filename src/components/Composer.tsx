@@ -44,7 +44,7 @@ export function Composer({ onSend, busy, autoFocus, children, placeholder = "Ask
   const talk = () => { const seed = text.trim(); setText(""); useVoiceAgent.getState().show(seed); };
 
   return (
-    <div className={cx("bg-paper border border-cream-line/80 rounded-3xl shadow-halo focus-within:border-gold/70 transition-colors", large ? "px-3 md:px-4 pt-2.5 pb-3" : "px-2.5 py-2")}>
+    <div className={cx("glass rounded-3xl shadow-halo focus-within:border-gold/70 transition-colors", large ? "px-3 md:px-4 pt-2.5 pb-3" : "px-2.5 py-2")}>
       {att && (
         <div className="mb-1.5 ml-2 inline-flex items-center gap-2 text-xs bg-cream rounded-full pl-3 pr-1 h-7">
           <FileText className="w-3.5 h-3.5" aria-hidden />{att.name}
@@ -61,7 +61,7 @@ export function Composer({ onSend, busy, autoFocus, children, placeholder = "Ask
         <textarea id="composer" ref={ta} rows={1} autoFocus={autoFocus} value={text} placeholder={ph} aria-describedby={shuffle ? "composer-hint" : undefined}
           onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-          className="flex-1 min-w-0 resize-none bg-transparent outline-none focus-visible:outline-none placeholder:text-muted-soft py-1.5 text-base md:text-[15px]" />
+          className="flex-1 min-w-0 resize-none bg-transparent outline-none focus-visible:outline-none placeholder:text-muted-soft [&::placeholder]:whitespace-nowrap [&::placeholder]:overflow-hidden [&::placeholder]:text-ellipsis py-1.5 text-base md:text-[15px]" />
         <button type="button" onClick={talk} aria-label="Talk to Sebastian" title="Talk to Sebastian"
           className="shrink-0 w-9 h-9 rounded-full border border-line bg-paper inline-flex items-center justify-center hover:bg-cream">
           <AudioLines className="w-[18px] h-[18px]" />

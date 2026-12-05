@@ -148,6 +148,7 @@ export default function Settings() {
 
   useEffect(() => {
     if (window.location.hash === "#briefing") { setOpen({ briefing: true }); setTimeout(() => document.getElementById("briefing-btn")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150); }
+    if (window.location.hash === "#package") { setOpen({ package: true }); setTimeout(() => document.getElementById("package-btn")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150); }
     if (window.location.hash === "#activity") { setOpen({ activity: true }); setTimeout(() => document.getElementById("activity-btn")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150); }
     // Back from a card or PayPal payment page: confirm the payment.
     const q = new URLSearchParams(window.location.search);

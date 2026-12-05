@@ -16,6 +16,7 @@ import { useStore } from "@/lib/store";
 import { Sidebar } from "./Sidebar";
 import { MobileTop, TopRight } from "./TopBar";
 import { BottomNav } from "./BottomNav";
+import { RightRail } from "./RightRail";
 import { OfflineWatcher, ReminderEngine } from "./Reminders";
 import { StickyReminders } from "./StickyReminders";
 import { BirthdayCelebration } from "./BirthdayCelebration";
@@ -124,22 +125,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen lg:h-screen lg:p-3 bg-cream-deep dark:bg-black">
+    <div className="silk relative min-h-screen lg:min-h-0 lg:h-full lg:rounded-[30px] lg:overflow-hidden flex lg:shadow-lift">
       <Sidebar />
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div id="scroller" className="flex-1 min-w-0 flex flex-col lg:overflow-y-auto lg:h-full">
         <MobileTop />
-        <div className="hidden lg:flex items-center justify-between px-10 pt-7 -mb-4 relative z-30">
+        <div className="hidden lg:flex xl:hidden items-center justify-between px-6 pt-4 relative z-30">
           <button onClick={() => setSidebar(!sidebar)} aria-label={sidebar ? "Hide menu" : "Show menu"} aria-expanded={sidebar}
-            className="w-11 h-11 rounded-full hover:bg-cream inline-flex items-center justify-center">
-            {sidebar ? <PanelLeftClose className="w-5 h-5" strokeWidth={1.6} /> : <Menu className="w-6 h-6" strokeWidth={1.6} />}
+            className="w-10 h-10 rounded-full glass inline-flex items-center justify-center">
+            {sidebar ? <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.6} /> : <Menu className="w-5 h-5" strokeWidth={1.6} />}
           </button>
           <TopRight />
         </div>
+        <button onClick={() => setSidebar(!sidebar)} aria-label={sidebar ? "Hide menu" : "Show menu"} aria-expanded={sidebar}
+          className="hidden xl:inline-flex absolute z-30 top-5 w-9 h-9 rounded-full glass items-center justify-center" style={{ left: sidebar ? 256 : 18 }}>
+          {sidebar ? <PanelLeftClose className="w-4 h-4" strokeWidth={1.6} /> : <Menu className="w-[18px] h-[18px]" strokeWidth={1.6} />}
+        </button>
         <main id="main" className="flex-1">{children}</main>
-        <footer className="text-center text-[11.5px] text-muted-soft px-6 pb-28 lg:pb-8">
-          Sebastian can make mistakes, so double-check important information. Confirm your details before any booking, and keep an eye on current weather news.
+        <footer className="text-center text-[11px] text-muted px-6 pb-28 lg:pb-3 pt-1">
+          Sebastian can make mistakes, so double-check important information. Confirm your details before any booking.
         </footer>
       </div>
+      <RightRail />
+    </div>
       <BottomNav />
       <ReminderEngine />
       <StickyReminders />

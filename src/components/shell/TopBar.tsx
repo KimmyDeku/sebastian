@@ -21,7 +21,7 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
   return <span className="inline-flex items-center justify-center rounded-full bg-cream border border-cream-line font-serif text-gold-deep shrink-0" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden>{init}</span>;
 }
 
-export function TopRight() {
+export function TopRight({ compact = false }: { compact?: boolean }) {
   const acc = useAccount();
   const d = useData();
   const router = useRouter();
@@ -55,8 +55,8 @@ export function TopRight() {
       </div>
       <div ref={r2} className="relative">
         <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Account menu" className="flex items-center gap-3 rounded-full hover:bg-cream/60 pr-2">
-          <Avatar name={name || "S"} size={46} />
-          <span className="hidden md:inline text-[17px]">{name}</span>
+          <Avatar name={name || "S"} size={compact ? 38 : 46} />
+          <span className={cx("hidden md:inline whitespace-nowrap truncate", compact ? "text-[14px] max-w-[120px]" : "text-[17px]")}>{compact ? acc?.firstName : name}</span>
           <ChevronDown className="hidden md:inline w-5 h-5" strokeWidth={1.5} aria-hidden />
         </button>
         {menu && (

@@ -1,0 +1,5 @@
+Sebastian - floating-panel design, mascot, inline browser
+=========================================================
+Unzip over your project folder (same folder layout), then follow the PowerShell steps in the chat.
+No new database changes in this package. If you haven't yet run
+supabase/migrations/20261206000000_browser_agent.sql from the previous package, it's included again.

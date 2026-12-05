@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Volume2, Square, RotateCcw, MonitorPlay } from "lucide-react";
+import { ArrowRight, Volume2, Square, RotateCcw, MonitorPlay, Share2, MoreVertical, Plus, Trash2 } from "lucide-react";
 import { Composer } from "@/components/Composer";
 import { SebastianMark, type MarkState } from "@/components/SebastianMark";
 import { Markdown } from "@/components/Markdown";
@@ -16,8 +16,12 @@ import { localIntent, routeHref } from "@/lib/intent";
 import { pendingAttachment, setPendingAttachment, type Attachment } from "@/lib/pending";
 import { useSpeaker } from "@/lib/voice";
 import type { Msg } from "@/lib/types";
-import { Breadcrumbs } from "@/components/ui/Page";
-import { SessionWindow, type SessionNote } from "@/components/concierge/SessionWindow";
+import { SessionWindow, Pill, type SessionNote, type SessionMode } from "@/components/concierge/SessionWindow";
+import { Mascot, MascotToggle } from "@/components/Mascot";
+import { Avatar } from "@/components/shell/TopBar";
+import { needsConnection, isConnected, connect, CONNECT_COPY } from "@/lib/connections";
+import { useEmail } from "@/lib/gmail";
+import { toast } from "@/components/ui/Toast";
 import { wantsSession } from "@/lib/sessionIntent";
 
 const STARTERS = ["Find a quiet café nearby", "I'm going to Cape Town for five days in December. I like food, beaches and museums, budget $1,000.", "Remind me to call my mother tomorrow at 6pm", "What should I cook for a lazy Sunday for four?"];
@@ -34,29 +38,35 @@ function ChatInner() {
   const endRef = useRef<HTMLDivElement>(null);
   const { speak, cancel, speaking } = useSpeaker();
   const sentPending = useRef(false);
-  const [sessionRef, setSessionRef] = useState<string | null>(null); // the live session shown beside the chat
-  const [sessionMin, setSessionMin] = useState(false);
+  const [sessionRef, setSessionRef] = useState<string | null>(null); // the live session shown in the chat
+  const [sessionMode, setSessionMode] = useState<SessionMode>("inline");
+  const [stage, setStage] = useState<string[]>([]); // the trail while Sebastian reads and thinks
+  const [menu, setMenu] = useState(false);
+  const email = useEmail();
 
   useEffect(() => { if (sp.get("new")) { setChatId(null); router.replace("/chat"); } else setChatId(sp.get("id")); }, [sp, router]);
   const chat = d.chats.find((c) => c.id === chatId) || null;
   const msgs = chat?.messages || [];
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, busy]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, busy, sessionRef, stage.length]);
+  // Switching to another conversation closes the browser view (it stays reachable from its message).
+  const prevChat = useRef(chatId);
+  useEffect(() => { if (prevChat.current && prevChat.current !== chatId) { setSessionRef(null); setStage([]); } prevChat.current = chatId; }, [chatId]);
   useEffect(() => setMark(speaking ? "speaking" : busy ? "thinking" : "idle"), [speaking, busy]);
 
   /** Things to do (book, find, add to calendar…) run in a live browser session the user can watch. */
   const startSession = useCallback(async (cid: string, history: Msg[], goal: string): Promise<boolean> => {
-    setBusy(true);
+    setBusy(true); setStage(["Read your message", "Opening a secure browser"]);
     const profile = { name: acc ? `${acc.firstName} ${acc.surname}`.trim() : undefined, email: acc?.email, phone: acc?.phone, timezone: acc?.timezone };
     const r = await api<{ ref: string }>("/api/concierge/agent", { goal, profile });
     if (r.ok && r.ref) {
-      setSessionRef(r.ref); setSessionMin(false);
       actions.pushMsg(cid, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), session: r.ref,
-        content: `On it, ${formOfAddress(acc, d.prefs)}. I've opened a live session so you can watch me work. I'll ask if I need anything, and nothing gets booked, sent or paid without your approval.` });
-      setBusy(false);
+        content: `On it, ${formOfAddress(acc, d.prefs)}. You can watch me in the browser below. I'll ask if I need anything, and nothing gets booked, sent or paid without your approval.` });
+      setSessionRef(r.ref); setSessionMode("inline");
+      setBusy(false); setStage([]);
       return true;
     }
-    setBusy(false);
+    setBusy(false); setStage([]);
     if ((r as any).code === "paywall") return true; // the paywall window is already showing
     return false; // not connected or failed: answer normally instead
   }, [acc, d.prefs]);
@@ -65,13 +75,19 @@ function ChatInner() {
     if (!chatId || !sessionRef) return;
     const prefix = n.kind === "approval" ? "" : n.kind === "question" ? "A quick question: " : n.kind === "human" ? "Your turn: " : "";
     actions.pushMsg(chatId, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), session: sessionRef, content: prefix + n.text });
-    if (n.kind !== "done" && n.kind !== "stopped") setSessionMin(false);
+    if (n.kind !== "done" && n.kind !== "stopped") setSessionMode((m) => (m === "min" ? "inline" : m));
   }, [chatId, sessionRef]);
 
   const ask = useCallback(async (cid: string, history: Msg[], att: Attachment | null) => {
     const last = history[history.length - 1];
+    // A request that needs one of their apps: say so once in this chat, with a button to connect it.
+    const need = last?.role === "user" ? needsConnection(last.content) : null;
+    if (need && !history.some((m) => m.connect === need) && !(await isConnected(need, email))) {
+      actions.pushMsg(cid, { id: uid("m_"), role: "assistant", at: new Date().toISOString(), connect: need, content: CONNECT_COPY[need](formOfAddress(acc, d.prefs)) });
+    }
     if (!att && last?.role === "user" && wantsSession(last.content) && await startSession(cid, history, last.content)) return;
-    setBusy(true);
+    setBusy(true); setStage(["Reading your message"]);
+    const think = setTimeout(() => setStage(["Read your message", "Thinking it through"]), 900);
     const now = new Date();
     const context = {
       address: formOfAddress(acc, d.prefs), timezone: acc?.timezone, today: now.toISOString().slice(0, 10),
@@ -106,9 +122,10 @@ function ChatInner() {
         actions: guess ? [{ label: guess.label, href: routeHref(guess.route, guess.params) }] : undefined,
       };
     }
+    clearTimeout(think);
     actions.pushMsg(cid, msg);
-    setBusy(false);
-  }, [acc, d, speak, startSession]);
+    setBusy(false); setStage([]);
+  }, [acc, d, speak, startSession, email]);
 
   // Message handed over from the home composer
   useEffect(() => {
@@ -140,80 +157,128 @@ function ChatInner() {
     if (hist[hist.length - 1]?.role === "user") ask(chat.id, hist, null);
   };
 
+  const share = async () => {
+    if (!chat) return;
+    const text = chat.messages.map((m) => `${m.role === "user" ? "Me" : "Sebastian"}: ${m.content}`).join("\n\n");
+    try {
+      if ((navigator as any).share) { await (navigator as any).share({ title: chat.title, text }); return; }
+      await navigator.clipboard.writeText(text); toast.success("Conversation copied. Paste it wherever you like.");
+    } catch {}
+  };
+  const doConnect = async (k: "gmail" | "calendar") => {
+    try { await connect(k); if (k === "gmail") toast.success("Gmail connected. Ask me again and I'll take it from there."); }
+    catch (e: any) { toast.error(e?.message || "That didn't connect."); }
+  };
+  const myName = acc ? `${acc.firstName} ${acc.surname}` : "Me";
+
   return (
-    <div className={`mx-auto w-full px-5 md:px-8 pt-6 lg:pt-10 ${sessionRef && !sessionMin ? "max-w-[1400px] lg:flex lg:gap-6 lg:items-start" : "max-w-3xl"}`}>
-    <div className={`w-full flex flex-col min-h-[calc(100vh-4rem)] ${sessionRef && !sessionMin ? "lg:max-w-[520px] lg:shrink-0" : ""}`}>
-      <div className="mb-6"><Breadcrumbs items={[{ label: "Home", href: "/" }, { label: chat?.title || "New chat" }]} /></div>
-      <div className="flex-1 space-y-6 pb-6" aria-live="polite">
+    <div className="mx-auto w-full max-w-[860px] px-4 md:px-6 pt-3 lg:pt-5 flex flex-col min-h-[calc(100vh-4rem)] lg:min-h-[calc(100vh-4.5rem)]">
+      {/* Title bar */}
+      <div className="sticky top-16 lg:top-0 z-20 pb-3">
+        <div className="glass rounded-2xl h-12 pl-4 pr-1.5 flex items-center gap-2">
+          <h1 className="flex-1 min-w-0 truncate text-[14.5px] font-normal">{chat?.title || "New chat"}</h1>
+          {chat && <button onClick={share} className="h-9 px-3.5 rounded-xl bg-paper border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:bg-cream"><Share2 className="w-3.5 h-3.5" aria-hidden />Share</button>}
+          <div className="relative">
+            <button onClick={() => setMenu(!menu)} aria-label="Chat options" aria-expanded={menu} className="w-9 h-9 rounded-xl hover:bg-cream inline-flex items-center justify-center"><MoreVertical className="w-4 h-4" /></button>
+            {menu && (
+              <div className="absolute right-0 top-full mt-1.5 w-48 bg-paper border border-line rounded-2xl shadow-lift p-1.5 z-50 animate-fadeUp" onMouseLeave={() => setMenu(false)}>
+                <button onClick={() => { setMenu(false); router.push("/chat?new=1"); }} className="w-full flex items-center gap-2.5 px-3 h-9 rounded-xl hover:bg-cream/60 text-[13px]"><Plus className="w-4 h-4" />New chat</button>
+                {chat && <button onClick={() => { setMenu(false); if (confirm("Delete this conversation?")) { actions.deleteChat(chat.id); router.push("/chat?new=1"); } }} className="w-full flex items-center gap-2.5 px-3 h-9 rounded-xl hover:bg-cream/60 text-[13px] text-danger"><Trash2 className="w-4 h-4" />Delete chat</button>}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-5 pb-6" aria-live="polite">
         {msgs.length === 0 && (
-          <div className="text-center pt-8 md:pt-16">
-            <SebastianMark size={64} state={mark} />
-            <h1 className="t-h1 mt-6" suppressHydrationWarning>{greeting(acc, d.prefs)}</h1>
+          <div className="text-center pt-6 md:pt-10 flex flex-col items-center">
+            <Mascot size={130} mood={busy ? "thinking" : "idle"} />
+            <MascotToggle className="mt-1 text-muted" />
+            <h2 className="t-h1 mt-4" suppressHydrationWarning>{greeting(acc, d.prefs)}</h2>
             <p className="text-muted mt-2">How may I be of service?</p>
-            <div className="mt-8 grid sm:grid-cols-2 gap-3 text-left">
-              {STARTERS.map((s) => (
-                <button key={s} onClick={() => send(s, null)} className="rounded-2xl border border-line bg-paper p-4 text-sm hover:border-cream-line hover:bg-cream/40">{s}</button>
+            <div className="mt-7 grid sm:grid-cols-2 gap-2.5 text-left w-full">
+              {STARTERS.map((x) => (
+                <button key={x} onClick={() => send(x, null)} className="glass rounded-2xl p-4 text-[13.5px] hover:bg-cream/60">{x}</button>
               ))}
             </div>
           </div>
         )}
         {msgs.map((m) => m.role === "user" ? (
-          <div key={m.id} className="flex justify-end animate-fadeUp">
-            <div className="max-w-[85%] bg-ink text-white rounded-3xl rounded-br-lg px-5 py-3 text-[15px] whitespace-pre-wrap">{m.content}</div>
+          <div key={m.id} className="flex justify-end items-start gap-2.5 animate-fadeUp">
+            <div className="max-w-[78%] glass rounded-2xl rounded-tr-md px-4 py-2.5 text-[14.5px] whitespace-pre-wrap">{m.content}</div>
+            <Avatar name={myName} size={32} />
           </div>
         ) : (
-          <div key={m.id} className="flex gap-3 animate-fadeUp">
-            <SebastianMark size={34} state={m.error ? "error" : "idle"} />
+          <div key={m.id} className="flex gap-2.5 animate-fadeUp">
+            <SebastianMark size={32} state={m.error ? "error" : "idle"} />
             <div className="flex-1 min-w-0">
-              <div className={`rounded-3xl rounded-tl-lg px-5 py-4 text-[15px] leading-relaxed border ${m.error ? "bg-[#FBF5EA] border-[#EBD7AE]" : "bg-paper border-line"}`}>
+              <div className={`inline-block max-w-full rounded-2xl rounded-tl-md px-4 py-3 text-[14.5px] leading-relaxed ${m.error ? "bg-[#FBF5EA] border border-[#EBD7AE] text-ink" : "bg-ink text-white [&_code]:text-ink"}`}>
                 <Markdown text={m.content} />
-                {m.session && (
-                  <button onClick={() => { setSessionRef(m.session!); setSessionMin(false); }} className="mt-3 inline-flex items-center gap-2 h-9 px-4 rounded-pill border border-gold/60 text-[13px] hover:bg-cream"><MonitorPlay className="w-4 h-4 text-gold" aria-hidden />Show session</button>
-                )}
                 {m.actions && (
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {m.actions.map((a) => (
-                      <Link key={a.href} href={a.href} className="inline-flex items-center gap-2 h-10 px-5 rounded-pill bg-ink text-white text-sm hover:bg-ink-soft">{a.label}<ArrowRight className="w-4 h-4" aria-hidden /></Link>
+                      <Link key={a.href} href={a.href} className={`inline-flex items-center gap-2 h-9 px-4 rounded-pill text-[13px] ${m.error ? "bg-ink text-white" : "bg-paper text-ink hover:bg-cream"}`}>{a.label}<ArrowRight className="w-4 h-4" aria-hidden /></Link>
                     ))}
                   </div>
                 )}
               </div>
-              <div className="flex gap-1 mt-1.5 ml-2">
-                <button onClick={() => (speaking ? cancel() : speak(m.content, d.prefs.voiceName))} className="text-xs text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream">
+              {m.connect && (
+                <div className="mt-2"><button onClick={() => doConnect(m.connect!)} className="inline-flex items-center gap-2.5 h-11 px-5 rounded-pill bg-paper shadow-soft border border-line text-[13.5px] hover:bg-cream"><GoogleG />Connect {m.connect === "gmail" ? "Gmail" : "Google Calendar"}</button></div>
+              )}
+              {m.session && m.session !== sessionRef && (
+                <div className="mt-2"><button onClick={() => { setSessionRef(m.session!); setSessionMode("inline"); }} className="inline-flex items-center gap-2 h-9 px-4 rounded-pill glass text-[12.5px] hover:bg-cream"><MonitorPlay className="w-4 h-4 text-gold" aria-hidden />Show Sebastian's browser</button></div>
+              )}
+              <div className="flex gap-1 mt-1 ml-1">
+                <button onClick={() => (speaking ? cancel() : speak(m.content, d.prefs.voiceName))} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream/70">
                   {speaking ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}{speaking ? "Stop" : "Read aloud"}
                 </button>
-                {m.error && <button onClick={retry} className="text-xs text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream"><RotateCcw className="w-3.5 h-3.5" />Retry</button>}
+                {m.error && <button onClick={retry} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1 h-7 px-2 rounded-full hover:bg-cream/70"><RotateCcw className="w-3.5 h-3.5" />Retry</button>}
               </div>
             </div>
           </div>
         ))}
+
+        {/* The live browser, right in the conversation */}
+        {sessionRef && (
+          <div className="pl-[42px]">
+            <SessionWindow key={sessionRef} sref={sessionRef} onNote={onNote} mode={sessionMode} setMode={setSessionMode} onClose={() => setSessionRef(null)} />
+          </div>
+        )}
+
         {busy && (
-          <div className="flex gap-3 items-center" role="status"><SebastianMark size={34} state="thinking" /><span className="text-[15px] text-muted font-serif italic">Reading<span className="inline-block w-5 text-left animate-pulse">…</span></span></div>
+          <div className="flex gap-2.5 items-start" role="status">
+            <SebastianMark size={32} state="thinking" />
+            <ol className="flex flex-col gap-1.5 items-start" aria-label="What Sebastian is doing">
+              {stage.map((x, i) => <li key={x}><Pill state={i === stage.length - 1 ? "running" : "done"}>{i === stage.length - 1 ? `${x}…` : x}</Pill></li>)}
+            </ol>
+          </div>
         )}
         <div ref={endRef} />
       </div>
-      <div className="sticky bottom-16 lg:bottom-4 pb-4 pt-2 bg-gradient-to-t from-canvas via-canvas to-transparent">
+
+      <div className="sticky bottom-16 lg:bottom-0 pb-3 pt-3 -mx-2 px-2 bg-gradient-to-t from-[#EEE3D4] via-[#EEE3D4]/90 to-transparent dark:from-[#1C1A17] dark:via-[#1C1A17]/90">
         {full && full === chatId ? (
-          <div className="rounded-2xl border border-line bg-paper p-4 flex flex-wrap items-center gap-3" role="status">
+          <div className="glass rounded-2xl p-4 flex flex-wrap items-center gap-3" role="status">
             <p className="text-[13.5px] flex-1 min-w-[200px]">This conversation is full. Start a new chat to keep going.</p>
             <button onClick={() => { setFull(null); setChatId(null as any); router.push("/chat"); }} className="h-10 px-5 rounded-pill bg-ink text-white text-[14px]">Start a new chat</button>
           </div>
         ) : (
-          <>
-            {sessionRef && sessionMin && (
-              <button onClick={() => setSessionMin(false)} className="mb-2 w-full flex items-center gap-2 h-11 px-4 rounded-pill border border-gold/60 bg-paper text-[13px] hover:bg-cream"><MonitorPlay className="w-4 h-4 text-gold" aria-hidden /><span className="flex-1 text-left">Live session in progress</span><span className="text-gold">Show</span></button>
-            )}
-            <Composer onSend={send} busy={busy} autoFocus shuffle />
-          </>
+          <Composer onSend={send} busy={busy} autoFocus shuffle />
         )}
       </div>
     </div>
-    {sessionRef && !sessionMin && (
-      <div className="fixed inset-0 z-[70] bg-canvas overflow-y-auto p-3 pb-10 lg:static lg:z-auto lg:bg-transparent lg:p-0 lg:flex-1 lg:min-w-0 lg:sticky lg:top-6">
-        <SessionWindow key={sessionRef} sref={sessionRef} onNote={onNote} onMinimise={() => setSessionMin(true)} onClose={() => setSessionRef(null)} />
-      </div>
-    )}
-    </div>
+  );
+}
+
+function GoogleG() {
+  return (
+    <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
   );
 }
 

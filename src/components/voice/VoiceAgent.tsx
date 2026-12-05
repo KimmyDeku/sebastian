@@ -33,10 +33,10 @@ export function VoiceAgent() {
 export function VoiceLauncher() {
   const open = useVoiceAgent((s) => s.open);
   const path = usePathname();
-  if (open || path.startsWith("/chat")) return null;
+  if (open || path.startsWith("/chat") || path === "/") return null; // the chat box has its own voice button
   return (
     <button onClick={() => useVoiceAgent.getState().show()} aria-label="Talk to Sebastian"
-      className="fixed z-50 right-4 bottom-20 lg:right-6 lg:bottom-6 w-14 h-14 rounded-full bg-ink text-white shadow-lift inline-flex items-center justify-center hover:bg-ink-soft">
+      className="xl:hidden fixed z-50 right-4 bottom-20 lg:right-6 lg:bottom-6 w-14 h-14 rounded-full bg-ink text-white shadow-lift inline-flex items-center justify-center hover:bg-ink-soft">
       <AudioLines className="w-6 h-6" />
     </button>
   );

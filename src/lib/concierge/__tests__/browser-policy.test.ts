@@ -43,3 +43,15 @@ describe("which messages open a live session", () => {
   for (const t of ["Book a flight to Kenya next Friday", "Find a quiet hotel near Victoria Falls for two nights", "Find a chicken curry recipe for four", "Add lunch with Tendai on Thursday at 1pm to my calendar", "Compare flights to Dubai in February"]) it(`session: ${t}`, () => expect(wantsSession(t)).toBe(true));
   for (const t of ["Hello Sebastian", "What is the capital of Kenya?", "How are you today?", "Tell me about flights in general", "Thanks!"]) it(`chat: ${t}`, () => expect(wantsSession(t)).toBe(false));
 });
+
+describe("web lookups also use the browser", () => {
+  for (const t of ["What's the weather in Harare tomorrow?", "How much is a PS5 in South Africa?", "Look up the opening hours of Sam Levy's Village", "What's the USD to ZAR exchange rate?", "Search for Ceres apple juice"]) it(`browser: ${t}`, () => expect(wantsSession(t)).toBe(true));
+});
+import { needsConnection } from "@/lib/connections";
+describe("asking to connect an app", () => {
+  it("spots mail and calendar requests", () => {
+    expect(needsConnection("Check my inbox for the Togame receipt")).toBe("gmail");
+    expect(needsConnection("Add lunch with Tendai to my calendar")).toBe("calendar");
+    expect(needsConnection("Find a chicken curry recipe")).toBeNull();
+  });
+});
